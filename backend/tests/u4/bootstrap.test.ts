@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backfillCreatedBy, bootstrapAdmin, PLACEHOLDER_PASSWORD } from '../../src/bootstrap';
-import { createTestPrisma, truncateAll } from '../helpers/db';
+import { createTestPrisma, makeDdcl, truncateAll } from '../helpers/db';
 import { cheapPasswords, makeUser } from './helpers';
 
 let prisma: PrismaClient;
@@ -81,9 +81,9 @@ describe('backfillCreatedBy (BR4.16)', () => {
       data: { name: 'L', email: 'l@x.test', passwordHash: 'h', role: 'admin', createdAt: new Date('2026-06-01T00:00:00Z') },
     });
     const editor = await makeUser(prisma, { role: 'editor' });
-    await prisma.ddclDocument.create({ data: { id: 'old1', title: 'A' } });
-    await prisma.ddclDocument.create({ data: { id: 'old2', title: 'B' } });
-    await prisma.ddclDocument.create({ data: { id: 'own', title: 'C', createdByUserId: editor.id } });
+    await makeDdcl(prisma, { id: 'old1', title: 'A' });
+    await makeDdcl(prisma, { id: 'old2', title: 'B' });
+    await makeDdcl(prisma, { id: 'own', title: 'C', createdByUserId: editor.id });
     expect((await backfillCreatedBy(prisma)).filled).toBe(2);
     expect((await prisma.ddclDocument.findUniqueOrThrow({ where: { id: 'old1' } })).createdByUserId).toBe(early.id);
     expect((await prisma.ddclDocument.findUniqueOrThrow({ where: { id: 'own' } })).createdByUserId).toBe(editor.id);
@@ -95,7 +95,7 @@ describe('backfillCreatedBy (BR4.16)', () => {
   });
 
   it('aborts when empty rows exist but there is no admin to fill them with', async () => {
-    await prisma.ddclDocument.create({ data: { id: 'old1', title: 'A' } });
+    await makeDdcl(prisma, { id: 'old1', title: 'A' });
     await expect(backfillCreatedBy(prisma)).rejects.toThrow(/admin/);
     expect((await prisma.ddclDocument.findUniqueOrThrow({ where: { id: 'old1' } })).createdByUserId).toBeNull();
   });

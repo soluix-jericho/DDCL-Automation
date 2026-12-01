@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App';
 import { GENERIC_ERROR } from '../../src/api';
+import { ddclView } from '../u3/mock';
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>;
 
@@ -50,7 +51,6 @@ const STEP = {
 async function openNewStepForm() {
   await userEvent.click(await screen.findByTestId('step-new'));
 }
-const DDCL = { id: 'd1', title: 'T', status: 'Draft', createdBy: 'dev-user', tabLabel: '2026-10-26' };
 
 beforeEach(() => {
   vi.unstubAllGlobals();
@@ -149,50 +149,49 @@ describe('Compose screen', () => {
     expect(screen.getByTestId('tab-label')).toHaveTextContent('2026-11-02');
   });
 
-  it('creates a DDCL, then adds the chosen step with its parameter value', async () => {
+  it('creates a DDCL with the required header, opens the editor, then adds the chosen step with its value', async () => {
+    const view = ddclView({ id: 'd1' });
     const fetchMock = mockFetch({
       'GET /api/v1/steps': () => json(200, [STEP]),
-      'POST /api/v1/ddcls': () => json(201, DDCL),
+      'POST /api/v1/ddcls': () => json(201, view),
+      'GET /api/v1/ddcls/d1': () => json(200, view),
       'POST /api/v1/ddcls/d1/checklist-items': () =>
-        json(201, { id: 'c1', order: 1, stepId: 's1', parameterValues: { image: 'a:1' } }),
+        json(201, { id: 'c1', order: 1, stepId: 's1', parameterValues: { file: 'a:1' } }),
     });
     render(<App />);
     await screen.findByTestId('step-item');
     await userEvent.click(await screen.findByTestId('tab-compose'));
     await userEvent.type(screen.getByTestId('ddcl-title-input'), 'T');
-    fireEvent.change(screen.getByTestId('header-date-input'), { target: { value: '2026-10-26' } });
+    for (const [key, value] of Object.entries({ date: '2026-10-26', startDate: '2026-10-26', impactedSystem: 'CES', environment: 'PROD', phaseRelease: 'P1', releaseObjective: 'Uji' })) {
+      fireEvent.change(screen.getByTestId(`header-${key}-input`), { target: { value } });
+    }
     await userEvent.click(screen.getByTestId('ddcl-submit'));
-    expect(await screen.findByTestId('ddcl-created')).toHaveTextContent('Draft');
-    expect(screen.getByTestId('tab-label')).toHaveTextContent('2026-10-26');
+    expect(await screen.findByTestId('screen-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('editor-status')).toHaveTextContent('Draft');
 
-    await userEvent.selectOptions(screen.getByTestId('checklist-step-select'), 's1');
-    await userEvent.type(screen.getByTestId('param-name-input'), 'image');
-    await userEvent.type(screen.getByTestId('param-value-input'), 'a:1');
-    await userEvent.click(screen.getByTestId('checklist-add'));
-    expect(await screen.findByTestId('checklist-added')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByTestId('add-step-select'), 's1');
+    await userEvent.click(screen.getByTestId('add-step-btn'));
 
-    const ddclCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/api/v1/ddcls'));
+    const ddclCall = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/api/v1/ddcls') && i?.method === 'POST');
     expect(JSON.parse(String(ddclCall?.[1]?.body))).toEqual({
       title: 'T',
-      releaseHeader: { date: '2026-10-26' },
+      releaseHeader: { date: '2026-10-26', startDate: '2026-10-26', impactedSystem: 'CES', environment: 'PROD', phaseRelease: 'P1', releaseObjective: 'Uji' },
     });
     const itemCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/checklist-items'));
-    expect(JSON.parse(String(itemCall?.[1]?.body))).toEqual({
-      stepId: 's1',
-      parameterValues: { image: 'a:1' },
-    });
+    expect(JSON.parse(String(itemCall?.[1]?.body))).toEqual({ stepId: 's1' });
   });
 
   it('disables adding to the checklist until a step is chosen', async () => {
     mockFetch({
       'GET /api/v1/steps': () => json(200, [STEP]),
-      'POST /api/v1/ddcls': () => json(201, DDCL),
+      'POST /api/v1/ddcls': () => json(201, ddclView()),
+      'GET /api/v1/ddcls/d1': () => json(200, ddclView()),
     });
     render(<App />);
     await userEvent.click(await screen.findByTestId('tab-compose'));
     await userEvent.type(screen.getByTestId('ddcl-title-input'), 'T');
     await userEvent.click(screen.getByTestId('ddcl-submit'));
-    expect(await screen.findByTestId('checklist-add')).toBeDisabled();
+    expect(await screen.findByTestId('add-step-btn')).toBeDisabled();
   });
 
   it('shows the server validation message when DDCL creation is rejected', async () => {
@@ -212,9 +211,8 @@ describe('Export screen', () => {
   async function reachExport(exportHandler: Handler) {
     const fetchMock = mockFetch({
       'GET /api/v1/steps': () => json(200, [STEP]),
-      'POST /api/v1/ddcls': () => json(201, DDCL),
-      'POST /api/v1/ddcls/d1/checklist-items': () =>
-        json(201, { id: 'c1', order: 1, stepId: 's1', parameterValues: null }),
+      'POST /api/v1/ddcls': () => json(201, ddclView()),
+      'GET /api/v1/ddcls/d1': () => json(200, ddclView()),
       'GET /api/v1/ddcls/d1/export': exportHandler,
     });
     render(<App />);
@@ -222,9 +220,7 @@ describe('Export screen', () => {
     await userEvent.click(await screen.findByTestId('tab-compose'));
     await userEvent.type(screen.getByTestId('ddcl-title-input'), 'T');
     await userEvent.click(screen.getByTestId('ddcl-submit'));
-    await userEvent.selectOptions(await screen.findByTestId('checklist-step-select'), 's1');
-    await userEvent.click(screen.getByTestId('checklist-add'));
-    await screen.findByTestId('checklist-added');
+    await screen.findByTestId('screen-editor');
     await userEvent.click(await screen.findByTestId('tab-export'));
     return fetchMock;
   }

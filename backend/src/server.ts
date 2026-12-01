@@ -8,7 +8,7 @@ import { startRetentionTimer } from './retention';
 async function main(): Promise<void> {
   const config = loadConfig();
   const prisma = new PrismaClient();
-  const repo = createRepository(prisma);
+  const repo = createRepository(prisma, { lock: config.lock });
   const app = await buildApp({ repo, config });
 
   // Start order (reliability-design): config -> first admin -> creator backfill -> listen -> retention.

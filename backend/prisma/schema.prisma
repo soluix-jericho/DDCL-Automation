@@ -16,6 +16,13 @@ enum StepKind {
 enum DdclStatus {
   Draft
   SudahDikirim @map("Sudah Dikirim")
+  Tereksekusi
+  DiRollback   @map("Di-rollback")
+}
+
+enum ItemSource {
+  step
+  bundle
 }
 
 model Step {
@@ -143,6 +150,7 @@ model User {
   lastLoginAt  DateTime?
   sessions     Session[]
   ddcls        DdclDocument[] @relation("DdclCreator")
+  lockedDdcls  DdclDocument[] @relation("DdclLock")
   auditActor   AuditEvent[] @relation("AuditActor")
   auditTarget  AuditEvent[] @relation("AuditTarget")
 }
@@ -190,8 +198,28 @@ model DdclDocument {
   createdByUserId String?
   createdBy       User?          @relation("DdclCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   createdAt      DateTime        @default(now())
+  // Version family (BR3.14): familyId is the id of version 1; the app sets it when it creates the row.
+  familyId       String
+  family         DdclDocument    @relation("DdclFamily", fields: [familyId], references: [id], onDelete: Restrict)
+  familyMembers  DdclDocument[]  @relation("DdclFamily")
+  versionNumber  Int             @default(1)
+  parentDdclId   String?
+  parent         DdclDocument?   @relation("DdclParent", fields: [parentDdclId], references: [id], onDelete: Restrict)
+  children       DdclDocument[]  @relation("DdclParent")
+  sentAt         DateTime?
+  executedAt     DateTime?
+  rolledBackAt   DateTime?
+  rollbackNote   String?         @db.VarChar(500)
+  // Edit lock (BR3.9); the CHECK constraint keeps both set or both null.
+  lockedByUserId String?
+  lockedBy       User?           @relation("DdclLock", fields: [lockedByUserId], references: [id], onDelete: Restrict)
+  lockedAt       DateTime?
   releaseHeader  ReleaseHeader?
   checklistItems ChecklistItem[]
+  rollbackItems  RollbackItem[]
+
+  @@unique([familyId, versionNumber])
+  @@index([parentDdclId])
 }
 
 model ReleaseHeader {
@@ -208,14 +236,32 @@ model ReleaseHeader {
 }
 
 model ChecklistItem {
-  id              String       @id @default(cuid())
+  id              String        @id @default(cuid())
   ddclId          String
-  ddcl            DdclDocument @relation(fields: [ddclId], references: [id])
+  ddcl            DdclDocument  @relation(fields: [ddclId], references: [id])
   stepId          String?
-  step            Step?        @relation(fields: [stepId], references: [id], onDelete: Restrict)
-  order           Int          @default(1)
+  step            Step?         @relation(fields: [stepId], references: [id], onDelete: Restrict)
+  order           Int           @default(1)
+  source          ItemSource    @default(step)
+  parameterValues Json?
+  stepSnapshot    Json
+  rollbackItems   RollbackItem[]
+
+  @@index([stepId])
+  @@index([ddclId])
+}
+
+model RollbackItem {
+  id              String         @id @default(cuid())
+  ddclId          String
+  ddcl            DdclDocument   @relation(fields: [ddclId], references: [id])
+  checklistItemId String?
+  checklistItem   ChecklistItem? @relation(fields: [checklistItemId], references: [id], onDelete: Cascade)
+  order           Int
+  source          ItemSource
   parameterValues Json?
   stepSnapshot    Json
 
-  @@index([stepId])
+  @@index([ddclId])
+  @@index([checklistItemId])
 }

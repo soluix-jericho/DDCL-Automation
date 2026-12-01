@@ -458,118 +458,175 @@ paths:
 
 ## Contract 3 — DDCL Composition API (u3-ddcl-composition)
 
+Diperbarui oleh Code Generation u3-ddcl-composition (sumber: `rules.md` BR3.1–BR3.18, `code-generation-plan.md` Deviasi 1 dan 5). Semua rute di bawah `/api/v1`; peran minimal per rute ada di RoleRegistry (`backend/src/roles.ts`): `GET` viewer, rute tulis editor, `DELETE /ddcls/{id}` admin.
+
+Status DDCL kini empat nilai, searah: `Draft` → `Sudah Dikirim` → `Tereksekusi` → `Di-rollback` (BR3.8; dua nilai terakhir menambah ringkasan Inception yang hanya menyebut dua). `POST /ddcls/{id}/capture-notes` **tidak dibangun** di v1: Checklist Capture hanya tabel kosong (BR3.13). `GET /ddcls` (daftar keluarga versi) milik Contract 5 (U5).
+
+Kode galat 409 dibedakan lewat field `error`: `lock_required` (tidak memegang lock atau lock sudah habis), `locked_by_other` (memuat `lockedBy` dan `lockExpiresAt`), `newer_version_exists` (memuat `latestId`), `status_conflict` (memuat `status` saat ini). 403 `read_only` membawa pesan DDCL sudah dikirim dan tidak bisa diedit langsung. 400 `validation_error` menyebut semua field bermasalah sekaligus di `fields`. 503 `service_busy` (+ `Retry-After`) bila pembatas tulis DDCL (4 tulis sekaligus, terpisah dari Library) penuh atau tunggu kunci baris > 3 detik. Badan tulis dibatasi 256 KB (413).
+
 ```yaml
 openapi: "3.0.3"
 info:
   title: DDCL Portal — DDCL Composition API
-  version: "1.0.0"
+  version: "1.1.0"
 paths:
   /api/v1/ddcls:
     get:
-      summary: Lihat Contract 5 (Portal Reporting) untuk rekap/listing lintas-DDCL
+      summary: Lihat Contract 5 (Portal Reporting) untuk rekap/listing lintas-DDCL (tidak dibangun U3)
     post:
-      summary: Buat DDCL baru dengan header Release Document (FR1)
+      summary: Buat DDCL baru (FR1); judul dan semua field header kecuali technicalChange wajib (BR3.1). Pembuat langsung memegang lock.
       requestBody:
         content:
           application/json:
             schema:
               type: object
+              required: [title, releaseHeader]
               properties:
-                title: { type: string }
+                title: { type: string, maxLength: 200 }
                 releaseHeader:
                   type: object
+                  required: [date, startDate, impactedSystem, environment, phaseRelease, releaseObjective]
                   properties:
                     date: { type: string, format: date }
                     startDate: { type: string, format: date }
-                    impactedSystem: { type: string }
-                    environment: { type: string }
-                    phaseRelease: { type: string }
-                    releaseObjective: { type: string }
-                    technicalChange: { type: string }
+                    impactedSystem: { type: string, maxLength: 200 }
+                    environment: { type: string, maxLength: 200 }
+                    phaseRelease: { type: string, maxLength: 200 }
+                    releaseObjective: { type: string, maxLength: 5000 }
+                    technicalChange: { type: string, maxLength: 5000 }
       responses:
         "201":
-          description: DDCL dibuat, status Draft
+          description: DDCL lengkap (bentuk sama dengan GET), status Draft
+        "400":
+          description: Field wajib kosong atau tidak sah, semua disebut di `fields`
   /api/v1/ddcls/{id}:
     get:
-      summary: Ambil satu DDCL lengkap (header, checklist, rollback, capture, status, versi)
+      summary: Ambil satu DDCL lengkap
       responses:
         "200":
-          description: DDCL lengkap
+          description: >
+            id, title, status, tabLabel, createdBy, createdByUserId, createdAt, familyId, versionNumber, parentDdclId,
+            sentAt, executedAt, rolledBackAt, rollbackNote, releaseHeader, lock {lockedBy, lockExpiresAt, lockedByMe,
+            renewEveryMs}, checklistItems[] {id, stepId, order, source, parameterValues, step, variables, noRollback,
+            rollbackItemId}, rollbackItems[] {id, checklistItemId, order, source, parameterValues, step, variables},
+            versions[] {id, versionNumber, title, status} (satu keluarga, naik menurut versionNumber), capture
+            {columns: [Step, Actual Time, Capture Before, Capture After], rows: []}
         "404":
           description: DDCL tidak ditemukan
     patch:
-      summary: Edit header DDCL (butuh lock yang dipegang pengguna ini)
+      summary: Edit judul dan/atau header (hasil gabungan harus tetap lengkap); butuh Draft dan lock milik pemanggil
       responses:
         "200":
-          description: DDCL diperbarui
-        "403":
-          description: DDCL read-only (sudah Sudah Dikirim)
-        "409":
-          description: DDCL sedang dikunci pengguna lain
+          description: DDCL lengkap
+        "400": { description: Field wajib dikosongkan atau tidak sah }
+        "403": { description: DDCL sudah dikirim (read_only) }
+        "409": { description: lock_required atau locked_by_other }
+    delete:
+      summary: Hapus DDCL (admin saja, hanya Draft; BR3.16)
+      responses:
+        "204": { description: Dihapus bersama baris anak }
+        "403": { description: Bukan Draft }
+        "409": { description: locked_by_other }
+  /api/v1/ddcls/{id}/lock:
+    post:
+      summary: Ambil atau perpanjang lock edit (Draft; habis 15 menit tanpa aktivitas, dihitung jam basis data)
+      responses:
+        "200": { description: "LockInfo {lockedBy, lockExpiresAt, lockedByMe, renewEveryMs}" }
+        "403": { description: Bukan Draft }
+        "409": { description: locked_by_other (memuat lockedBy, lockExpiresAt) }
+    delete:
+      summary: Lepas lock (idempoten)
+      responses:
+        "204": { description: Lock dilepas atau tidak ada lock aktif }
+        "409": { description: Pemegang aktif orang lain }
   /api/v1/ddcls/{id}/checklist-items:
     post:
-      summary: Tambah step dari Library ke checklist; rollback pasangannya otomatis ikut terpasang (FR4.1)
+      summary: Tambah step Library (forward) ke checklist; rollback pasangannya otomatis ikut (BR3.2)
       requestBody:
         content:
           application/json:
             schema:
               type: object
-              required: [stepId, order]
+              required: [stepId]
               properties:
                 stepId: { type: string }
-                order: { type: integer }
-                parameterValues: { type: object }
+                order: { type: integer, minimum: 1, description: "di luar jangkauan = di akhir" }
+                parameterValues: { type: object, description: "hanya nama variabel {nama} milik step; nilai teks" }
       responses:
-        "201":
-          description: Checklist item (dan rollback item pasangannya) ditambahkan
-        "409":
-          description: DDCL sedang dikunci pengguna lain
+        "201": { description: "Baris {id, order, source, parameterValues, rollbackItemId}" }
+        "400": { description: Step rollback, variabel tak dikenal, atau lebih dari 200 baris }
+        "404": { description: Step tidak ada }
+        "409": { description: lock_required atau locked_by_other }
   /api/v1/ddcls/{id}/checklist-items/{itemId}:
     patch:
-      summary: Ubah urutan, duplikasi, atau nilai object/parameter baris step (FR3.1–FR3.3)
+      summary: Ubah urutan (order) dan/atau seluruh objek parameterValues
       responses:
-        "200":
-          description: Checklist item diperbarui
+        "200": { description: Baris diperbarui }
     delete:
-      summary: Hapus baris step (dan rollback pasangannya) dari checklist
+      summary: Hapus baris beserta rollback pasangannya; posisi dirapatkan
       responses:
-        "204":
-          description: Dihapus
-  /api/v1/ddcls/{id}/capture-notes:
+        "204": { description: Dihapus }
+  /api/v1/ddcls/{id}/checklist-items/{itemId}/duplicate:
     post:
-      summary: Catat bukti eksekusi per step (FR5, opsional)
+      summary: Duplikasi baris tepat di bawahnya (dengan rollback pasangan sendiri bila ada)
       responses:
-        "201":
-          description: Capture note ditambahkan
+        "201": { description: Baris baru }
+  /api/v1/ddcls/{id}/bundle-items:
+    post:
+      summary: Pasang bundle (anggota forward ke checklist, rangkaian rollback bundle ke daftar rollback)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bundleId]
+              properties:
+                bundleId: { type: string }
+                order: { type: integer, minimum: 1 }
+      responses:
+        "201": { description: "{added, rollbackAdded, bundleHasNoRollback}" }
+        "404": { description: Bundle tidak ada }
+  /api/v1/ddcls/{id}/rollback-items/{rid}:
+    patch:
+      summary: Ubah urutan dan/atau nilai satu baris rollback (urutan terpisah dari checklist)
+      responses:
+        "200": { description: Baris diperbarui }
+    delete:
+      summary: Hapus satu baris rollback
+      responses:
+        "204": { description: Dihapus }
   /api/v1/ddcls/{id}/submit:
     post:
-      summary: Tandai status Draft -> Sudah Dikirim; DDCL menjadi read-only (FR6, FR6.1)
+      summary: Draft -> Sudah Dikirim (butuh lock dan header lengkap); melepas lock; body opsional {sentAt}
       responses:
-        "200":
-          description: Status diperbarui
-        "409":
-          description: DDCL sudah berstatus Sudah Dikirim
+        "200": { description: DDCL lengkap }
+        "409": { description: status_conflict (memuat status saat ini) }
+  /api/v1/ddcls/{id}/execute:
+    post:
+      summary: Sudah Dikirim -> Tereksekusi; body opsional {executedAt}
+      responses:
+        "200": { description: DDCL lengkap }
+        "409": { description: status_conflict }
+  /api/v1/ddcls/{id}/rollback:
+    post:
+      summary: Tereksekusi -> Di-rollback (status akhir); body opsional {rolledBackAt, rollbackNote (maks 500)}
+      responses:
+        "200": { description: DDCL lengkap }
+        "409": { description: status_conflict }
+  /api/v1/ddcls/{id}/dates:
+    patch:
+      summary: Perbaiki tanggal status yang sudah tercapai (ISO 8601; urutan sentAt <= executedAt <= rolledBackAt); tanpa lock edit
+      responses:
+        "200": { description: DDCL lengkap }
+        "400": { description: Format atau urutan tanggal tidak sah (menyebut pasangan) }
+        "403": { description: DDCL masih Draft }
   /api/v1/ddcls/{id}/versions:
     post:
-      summary: Buat versi baru (vN) dari DDCL yang sudah Sudah Dikirim (FR6.2) — vN dimulai dari status Draft
+      summary: Buat versi baru dari versi terbaru DDCL yang sudah dikirim (Sudah Dikirim, Tereksekusi, Di-rollback); Draft bernama "<judul v1> v<N>", dikunci pembuat
       responses:
-        "201":
-          description: Versi baru dibuat, `parentDdclId` menunjuk ke DDCL asal
-        "403":
-          description: DDCL asal belum berstatus Sudah Dikirim
-  /api/v1/ddcls/{id}/lock:
-    post:
-      summary: Ambil lock edit (FR10) — durasi auto-release timeout (FR10.1) ditentukan di Functional Design
-      responses:
-        "200":
-          description: Lock diambil
-        "409":
-          description: Sudah dikunci pengguna lain
-    delete:
-      summary: Lepas lock edit secara eksplisit
-      responses:
-        "204":
-          description: Lock dilepas
+        "201": { description: DDCL lengkap versi baru (parentDdclId menunjuk asal) }
+        "403": { description: Asal masih Draft }
+        "409": { description: newer_version_exists (memuat latestId) }
 ```
 
 ## Contract 4 — Excel Export API (u1-walking-skeleton, diperkeras u6-excel-export-hardening)
@@ -646,8 +703,8 @@ paths:
 
 | Contract | Question | Blocks |
 |---|---|---|
-| Contract 3 (DDCL Composition) — `POST /ddcls/{id}/lock` | Durasi timeout auto-release lock (FR10.1) belum ditentukan angkanya | Functional Design harus menetapkan nilai konkret sebelum Code Generation u3-ddcl-composition |
-| Contract 3 & Contract 5 | Apakah versi DDCL (vN) ditampilkan sebagai entri rekap terpisah atau dikelompokkan di bawah DDCL induknya | Functional Design (bentuk response `GET /ddcls` untuk Contract 5 bergantung pada keputusan ini) |
+| Contract 3 (DDCL Composition) — `POST /ddcls/{id}/lock` | Durasi timeout auto-release lock (FR10.1) belum ditentukan angkanya | Selesai: 15 menit dengan perpanjangan tiap 5 menit, dapat dikonfigurasi (BR3.9, `LOCK_TTL_MINUTES`) |
+| Contract 3 & Contract 5 | Apakah versi DDCL (vN) ditampilkan sebagai entri rekap terpisah atau dikelompokkan di bawah DDCL induknya | Selesai: dikelompokkan per keluarga versi (`familyId`) dengan daftar `versions` (BR3.15); `GET /ddcls` dibangun U5 |
 
 ## Assumptions & Open Questions
 

@@ -1,52 +1,37 @@
 import { FormEvent, useState } from 'react';
-import { addChecklistItem, ApiError, createDdcl, Ddcl, ReleaseHeaderInput, Step } from '../api';
+import { ApiError, createDdcl, Ddcl, ReleaseHeaderInput } from '../api';
 import { tabLabel } from '../tabLabel';
 
 interface Props {
-  steps: Step[];
-  ddcl: Ddcl | null;
-  itemAdded: boolean;
   onDdclCreated: (ddcl: Ddcl) => void;
-  onItemAdded: () => void;
   /** Convenience only: the backend refuses writes from a viewer (BR4.9). Default true. */
   canWrite?: boolean;
 }
 
-const HEADER_FIELDS: Array<{ key: keyof ReleaseHeaderInput; label: string; type?: string }> = [
-  { key: 'date', label: 'Tanggal', type: 'date' },
-  { key: 'startDate', label: 'Tanggal mulai', type: 'date' },
-  { key: 'impactedSystem', label: 'Impacted system' },
-  { key: 'environment', label: 'Environment' },
-  { key: 'phaseRelease', label: 'Phase / Release #' },
-  { key: 'releaseObjective', label: 'Release objectives' },
-  { key: 'technicalChange', label: 'Technical changes' },
+export const HEADER_FIELDS: Array<{ key: keyof ReleaseHeaderInput; label: string; type?: string; required: boolean }> = [
+  { key: 'date', label: 'Tanggal', type: 'date', required: true },
+  { key: 'startDate', label: 'Tanggal mulai', type: 'date', required: true },
+  { key: 'impactedSystem', label: 'Impacted system', required: true },
+  { key: 'environment', label: 'Environment', required: true },
+  { key: 'phaseRelease', label: 'Phase / Release #', required: true },
+  { key: 'releaseObjective', label: 'Release objectives', required: true },
+  { key: 'technicalChange', label: 'Technical changes (opsional)', required: false },
 ];
 
-export function ComposeScreen({
-  steps,
-  ddcl,
-  itemAdded,
-  onDdclCreated,
-  onItemAdded,
-  canWrite = true,
-}: Props) {
+/** Create form: the title and every header field except Technical Change are required (BR3.1). */
+export function ComposeScreen({ onDdclCreated, canWrite = true }: Props) {
   const [title, setTitle] = useState('');
   const [header, setHeader] = useState<ReleaseHeaderInput>({});
-  const [stepId, setStepId] = useState('');
-  const [paramName, setParamName] = useState('');
-  const [paramValue, setParamValue] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [badFields, setBadFields] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const label = ddcl ? ddcl.tabLabel : tabLabel(header.date, title || 'DDCL baru');
-
-  function setField(key: keyof ReleaseHeaderInput, value: string) {
-    setHeader((h) => ({ ...h, [key]: value }));
-  }
+  const label = tabLabel(header.date, title || 'DDCL baru');
 
   async function submitDdcl(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setBadFields([]);
     setBusy(true);
     try {
       const cleaned = Object.fromEntries(
@@ -54,23 +39,9 @@ export function ComposeScreen({
       ) as ReleaseHeaderInput;
       onDdclCreated(await createDdcl({ title, releaseHeader: cleaned }));
     } catch (err) {
+      // Every field the server names is marked at once; what the person typed stays where it is.
       setError(err instanceof ApiError ? err.message : 'Terjadi kesalahan.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitItem(e: FormEvent) {
-    e.preventDefault();
-    if (!ddcl) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const parameterValues = paramName.trim() ? { [paramName.trim()]: paramValue } : {};
-      await addChecklistItem(ddcl.id, { stepId, parameterValues });
-      onItemAdded();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Terjadi kesalahan.');
+      if (err instanceof ApiError) setBadFields(err.fields);
     } finally {
       setBusy(false);
     }
@@ -88,16 +59,16 @@ export function ComposeScreen({
         </p>
       )}
 
-      {canWrite && !ddcl && (
+      {canWrite && (
         <form onSubmit={submitDdcl} noValidate>
           <div>
             <label htmlFor="ddcl-title">Judul DDCL</label>
-            <input
-              id="ddcl-title"
-              data-testid="ddcl-title-input"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
+            <input id="ddcl-title" data-testid="ddcl-title-input" value={title} onChange={(e) => setTitle(e.target.value)} />
+            {badFields.includes('title') && (
+              <span role="alert" data-testid="compose-field-error-title">
+                Judul wajib diisi (maks. 200 karakter).
+              </span>
+            )}
           </div>
           {HEADER_FIELDS.map((f) => (
             <div key={f.key}>
@@ -107,8 +78,13 @@ export function ComposeScreen({
                 data-testid={`header-${f.key}-input`}
                 type={f.type ?? 'text'}
                 value={header[f.key] ?? ''}
-                onChange={(e) => setField(f.key, e.target.value)}
+                onChange={(e) => setHeader((h) => ({ ...h, [f.key]: e.target.value }))}
               />
+              {badFields.includes(f.key) && (
+                <span role="alert" data-testid={`compose-field-error-${f.key}`}>
+                  Wajib diisi dengan benar.
+                </span>
+              )}
             </div>
           ))}
           <button type="submit" data-testid="ddcl-submit" disabled={busy}>
@@ -116,56 +92,6 @@ export function ComposeScreen({
           </button>
         </form>
       )}
-
-      {ddcl && (
-        <p data-testid="ddcl-created">
-          DDCL dibuat — status: {ddcl.status}, oleh: {ddcl.createdBy}
-        </p>
-      )}
-
-      {canWrite && ddcl && !itemAdded && (
-        <form onSubmit={submitItem} noValidate>
-          <div>
-            <label htmlFor="checklist-step">Step</label>
-            <select
-              id="checklist-step"
-              data-testid="checklist-step-select"
-              value={stepId}
-              onChange={(e) => setStepId(e.target.value)}
-            >
-              <option value="">— pilih step —</option>
-              {steps.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="param-name">Nama object/parameter</label>
-            <input
-              id="param-name"
-              data-testid="param-name-input"
-              value={paramName}
-              onChange={(e) => setParamName(e.target.value)}
-            />
-          </div>
-          <div>
-            <label htmlFor="param-value">Nilai</label>
-            <input
-              id="param-value"
-              data-testid="param-value-input"
-              value={paramValue}
-              onChange={(e) => setParamValue(e.target.value)}
-            />
-          </div>
-          <button type="submit" data-testid="checklist-add" disabled={busy || stepId === ''}>
-            Tambah ke checklist
-          </button>
-        </form>
-      )}
-
-      {itemAdded && <p data-testid="checklist-added">Satu baris checklist sudah ditambahkan.</p>}
 
       {error && (
         <p role="alert" data-testid="compose-error">

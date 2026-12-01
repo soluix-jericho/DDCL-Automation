@@ -107,8 +107,11 @@ describe('stepSnapshot (BR2.8)', () => {
   });
 
   it('answers NotFoundError and creates no item when the step is gone (no half-written item)', async () => {
-    const ddcl = await repo.createDdcl({ title: 'T', releaseHeader: {} }, (await repo.listUsers())[0]!.id);
-    await expect(repo.addChecklistItem(ddcl.id, { stepId: 'gone', parameterValues: null })).rejects.toBeInstanceOf(
+    const creatorId = (await repo.listUsers())[0]!.id;
+    const ddcl = await repo.createDdcl({ title: 'T', releaseHeader: {} }, creatorId);
+    await expect(
+      repo.addChecklistItem(ddcl.id, { stepId: 'gone', order: undefined, parameterValues: null }, creatorId),
+    ).rejects.toBeInstanceOf(
       NotFoundError,
     );
     expect(await prisma.checklistItem.count()).toBe(0);

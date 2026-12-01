@@ -1,7 +1,8 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { isConnectionError, withDb } from './db';
-import { NotFoundError } from './errors';
-import { ChecklistInput, DdclInput, INITIAL_STATUS } from './rules';
+import { createDdclRepository } from './ddclRepository';
+import type { EventSink } from './ddclEventLog';
+import type { LockConfig } from './lockService';
 import { createAccountRepository } from './accountRepository';
 import { createAuditRepository } from './auditRepository';
 import { createSessionRepository } from './sessionRepository';
@@ -9,7 +10,7 @@ import { createHashGate } from './hashGate';
 import { createPasswordService, PasswordService } from './passwordService';
 import { createBundleRepository } from './bundleRepository';
 import { createStepRepository, RepoContext } from './stepRepository';
-import { buildStepSnapshot, StepSnapshot } from './stepSnapshot';
+import { StepSnapshot } from './stepSnapshot';
 
 export interface StepRecord {
   id: string;
@@ -35,6 +36,7 @@ export interface ChecklistItemRecord {
   /** Null once the step was deleted from the Library; the snapshot below still describes it. */
   stepId: string | null;
   order: number;
+  source?: 'step' | 'bundle';
   parameterValues: Record<string, string> | null;
   step?: StepRecord;
 }
@@ -57,12 +59,8 @@ function dateOut(d: Date | null): string | null {
   return d ? d.toISOString().slice(0, 10) : null;
 }
 
-function dateIn(s: string | null | undefined): Date | null {
-  return s ? new Date(`${s}T00:00:00Z`) : null;
-}
-
 function statusOut(status: string): string {
-  return status === 'SudahDikirim' ? 'Sudah Dikirim' : status;
+  return status === 'SudahDikirim' ? 'Sudah Dikirim' : status === 'DiRollback' ? 'Di-rollback' : status;
 }
 
 /** The step as the DDCL sees it: always read from the item's own snapshot (BR2.8), never from the Library. */
@@ -107,6 +105,7 @@ function toDdcl(d: DdclWithRelations): DdclRecord {
         ddclId: c.ddclId,
         stepId: c.stepId,
         order: c.order,
+        source: c.source,
         parameterValues: (c.parameterValues as Record<string, string> | null) ?? null,
         step: stepFromSnapshot(c.stepSnapshot as unknown as StepSnapshot),
       })),
@@ -116,6 +115,8 @@ function toDdcl(d: DdclWithRelations): DdclRecord {
 export interface RepositoryDeps {
   /** Password hashing; defaults to scrypt N=32768 behind a 2-slot gate. Tests inject a cheaper one. */
   passwords?: PasswordService;
+  /** Edit-lock timing (BR3.9); the server passes the configured values, tests may shorten them. */
+  lock?: LockConfig;
 }
 
 export function createRepository(prisma: PrismaClient, deps: RepositoryDeps = {}) {
@@ -127,6 +128,7 @@ export function createRepository(prisma: PrismaClient, deps: RepositoryDeps = {}
 
   // Warnings from Library transactions (deadlock retries) go to whatever logger the app attaches.
   let warnSink: RepoContext['warn'] = () => undefined;
+  let eventSink: EventSink = { info: () => undefined, warn: () => undefined };
   const passwords = deps.passwords ?? createPasswordService(createHashGate());
   const ctx: RepoContext = { warn: (obj, msg) => warnSink(obj, msg) };
 
@@ -136,67 +138,16 @@ export function createRepository(prisma: PrismaClient, deps: RepositoryDeps = {}
     ...createAccountRepository({ prisma, passwords, warn: (obj, msg) => warnSink(obj, msg) }),
     ...createAuditRepository(prisma),
     ...createSessionRepository(prisma),
+    ...createDdclRepository(prisma, { lock: deps.lock ?? { ttlMinutes: 15, renewMinutes: 5 }, events: () => eventSink }),
     passwords,
+
+    /** DdclEventLog goes to whatever logger the app attaches (NFR3.40). */
+    setEventSink(sink: EventSink): void {
+      eventSink = sink;
+    },
 
     setWarnSink(sink: RepoContext['warn']): void {
       warnSink = sink;
-    },
-
-    /** Creates the document and its header in one transaction; the creator always comes from the session (BR4.16). */
-    createDdcl(input: DdclInput, createdByUserId: string): Promise<DdclRecord> {
-      const h = input.releaseHeader;
-      return withDb('createDdcl', async () =>
-        toDdcl(
-          await prisma.ddclDocument.create({
-            data: {
-              title: input.title,
-              status: INITIAL_STATUS,
-              createdByUserId,
-              releaseHeader: {
-                create: {
-                  date: dateIn(h.date),
-                  startDate: dateIn(h.startDate),
-                  impactedSystem: h.impactedSystem ?? null,
-                  environment: h.environment ?? null,
-                  phaseRelease: h.phaseRelease ?? null,
-                  releaseObjective: h.releaseObjective ?? null,
-                  technicalChange: h.technicalChange ?? null,
-                },
-              },
-            },
-            include,
-          }),
-        ),
-      );
-    },
-
-    addChecklistItem(ddclId: string, input: ChecklistInput): Promise<ChecklistItemRecord> {
-      return withDb('addChecklistItem', async () => {
-        // BR2.8: reading the step, snapshotting it and creating the item happen in one transaction.
-        const created = await prisma.$transaction(async (tx) => {
-          const ddcl = await tx.ddclDocument.findUnique({ where: { id: ddclId }, select: { id: true } });
-          if (!ddcl) throw new NotFoundError(`DDCL tidak ditemukan: ${ddclId}`);
-          const snapshot = await buildStepSnapshot(tx, input.stepId);
-          if (!snapshot) throw new NotFoundError(`Step tidak ditemukan: ${input.stepId}`);
-          const count = await tx.checklistItem.count({ where: { ddclId } });
-          return tx.checklistItem.create({
-            data: {
-              ddclId,
-              stepId: input.stepId,
-              order: count + 1,
-              parameterValues: input.parameterValues ?? Prisma.DbNull,
-              stepSnapshot: snapshot as unknown as Prisma.InputJsonValue,
-            },
-          });
-        });
-        return {
-          id: created.id,
-          ddclId: created.ddclId,
-          stepId: created.stepId,
-          order: created.order,
-          parameterValues: (created.parameterValues as Record<string, string> | null) ?? null,
-        };
-      });
     },
 
     getDdclForExport(ddclId: string): Promise<DdclRecord | null> {

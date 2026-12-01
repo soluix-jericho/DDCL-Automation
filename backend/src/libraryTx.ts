@@ -30,7 +30,7 @@ export function isDeadlock(err: unknown): boolean {
   return err instanceof Error && /deadlock detected/i.test(err.message);
 }
 
-function isPoolExhausted(err: unknown): boolean {
+export function isPoolExhausted(err: unknown): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
   return (
     err.code === 'P2024' || (err.code === 'P2028' && /Unable to start a transaction/i.test(err.message))

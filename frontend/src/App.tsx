@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Ddcl, listSteps, Step } from './api';
+import { listSteps, Step } from './api';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { AccountsScreen } from './screens/AccountsScreen';
 import { AuditScreen } from './screens/AuditScreen';
 import { ChangePasswordDialog } from './screens/ChangePasswordDialog';
 import { ComposeScreen } from './screens/ComposeScreen';
+import { DdclEditorScreen } from './screens/DdclEditorScreen';
 import { ExportScreen } from './screens/ExportScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -24,8 +25,8 @@ function Shell() {
   const { status, user, can, logout } = useAuth();
   const [tab, setTab] = useState<Tab>('library');
   const [steps, setSteps] = useState<Step[]>([]);
-  const [ddcl, setDdcl] = useState<Ddcl | null>(null);
-  const [itemAdded, setItemAdded] = useState(false);
+  // The DDCL open in the editor (by id): set after Buat DDCL or Buat Versi Baru, or when another version is picked.
+  const [ddclId, setDdclId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [changingPassword, setChangingPassword] = useState(false);
 
@@ -46,8 +47,7 @@ function Shell() {
   // A user who signed out must not see the previous user's DDCL when the next one signs in.
   useEffect(() => {
     if (status === 'anonymous') {
-      setDdcl(null);
-      setItemAdded(false);
+      setDdclId(null);
       setTab('library');
       setChangingPassword(false);
     }
@@ -101,17 +101,21 @@ function Shell() {
       {activeTab === 'library' && (
         <LibraryScreen onLibraryChanged={loadSteps} canWrite={can('editor')} canDelete={can('admin')} />
       )}
-      {activeTab === 'compose' && (
-        <ComposeScreen
-          steps={steps}
-          ddcl={ddcl}
-          itemAdded={itemAdded}
-          onDdclCreated={setDdcl}
-          onItemAdded={() => setItemAdded(true)}
-          canWrite={can('editor')}
-        />
-      )}
-      {activeTab === 'export' && <ExportScreen ddcl={ddcl} itemAdded={itemAdded} />}
+      {activeTab === 'compose' &&
+        (ddclId ? (
+          <DdclEditorScreen
+            key={ddclId}
+            ddclId={ddclId}
+            steps={steps}
+            canWrite={can('editor')}
+            canDelete={can('admin')}
+            onOpen={setDdclId}
+            onClose={() => setDdclId(null)}
+          />
+        ) : (
+          <ComposeScreen onDdclCreated={(d) => setDdclId(d.id)} canWrite={can('editor')} />
+        ))}
+      {activeTab === 'export' && <ExportScreen ddclId={ddclId} />}
       {activeTab === 'accounts' && can('admin') && <AccountsScreen />}
       {activeTab === 'audit' && can('admin') && <AuditScreen />}
     </main>

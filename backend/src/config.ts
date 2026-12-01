@@ -15,10 +15,22 @@ export interface AppConfig {
   trustProxy: boolean;
   /** First admin; read only at bootstrap when no user exists, never logged (NFR2.26). */
   admin: AdminBootstrapConfig | null;
+  /** Edit lock (BR3.9): idle time after which a lock is considered released, and how often the screen renews it. */
+  lock: { ttlMinutes: number; renewMinutes: number };
 }
 
 function flag(value: string | undefined): boolean {
   return value !== undefined && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
+}
+
+function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw.trim()) || !Number.isInteger(n) || n <= 0) {
+    throw new Error(`${name} tidak valid: harus bilangan bulat positif (menit), bukan "${raw}"`);
+  }
+  return n;
 }
 
 /** Reads configuration from the environment. Secrets (DATABASE_URL) are read by Prisma directly. */
@@ -43,6 +55,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     email || password
       ? { email: email ?? '', password: password ?? '', name: env.ADMIN_NAME?.trim() ?? '' }
       : null;
+  const ttlMinutes = positiveInt(env, 'LOCK_TTL_MINUTES', 15);
+  const renewMinutes = positiveInt(env, 'LOCK_RENEW_MINUTES', 5);
+  if (renewMinutes * 2 >= ttlMinutes) {
+    throw new Error(
+      `LOCK_RENEW_MINUTES (${renewMinutes}) harus kurang dari separuh LOCK_TTL_MINUTES (${ttlMinutes})`,
+    );
+  }
   return {
     port,
     allowedOrigins,
@@ -51,5 +70,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cookieSecure: flag(env.COOKIE_SECURE),
     trustProxy: flag(env.TRUST_PROXY),
     admin,
+    lock: { ttlMinutes, renewMinutes },
   };
 }

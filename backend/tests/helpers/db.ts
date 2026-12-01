@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 
 /**
  * URL of the disposable test database. Comes from TEST_DATABASE_URL (preferred) or DATABASE_URL,
@@ -24,7 +25,7 @@ export function createTestPrisma(): PrismaClient {
 /** Empties every table so each test starts from a clean state. */
 export async function truncateAll(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "AuditEvent", "LoginThrottle", "Session", "ChecklistItem", "ReleaseHeader", "DdclDocument", "User", "BundleForwardMember", "BundleRollbackMember", "StepBundle", "StepAttachment", "StepLine", "StepColumn", "Step" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "AuditEvent", "LoginThrottle", "Session", "RollbackItem", "ChecklistItem", "ReleaseHeader", "DdclDocument", "User", "BundleForwardMember", "BundleRollbackMember", "StepBundle", "StepAttachment", "StepLine", "StepColumn", "Step" RESTART IDENTITY CASCADE',
   );
 }
 
@@ -33,4 +34,16 @@ export function createUnreachablePrisma(): PrismaClient {
   return new PrismaClient({
     datasources: { db: { url: 'postgresql://nobody:nopass@127.0.0.1:1/none?connect_timeout=2' } },
   });
+}
+
+/**
+ * A DdclDocument row straight through Prisma. Since U3 every row needs familyId (the id of its version 1),
+ * so the id is chosen here and reused; tests pass only the columns they care about.
+ */
+export function makeDdcl(
+  prisma: PrismaClient,
+  data: Partial<Prisma.DdclDocumentUncheckedCreateInput> = {},
+) {
+  const id = data.id ?? randomUUID();
+  return prisma.ddclDocument.create({ data: { title: 'D', ...data, id, familyId: data.familyId ?? id } });
 }

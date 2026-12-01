@@ -244,7 +244,7 @@ describe('listSteps and categories (BR2.6, BR2.10, BR2.12, BR2.13, NFR1.11)', ()
     const step = await seedStep(repo, { name: 'Used' });
     const other = await seedStep(repo, { name: 'Unused' });
     const { ddcl } = await seedDdclWithItem(repo, step.id, 'D1');
-    await repo.addChecklistItem(ddcl.id, { stepId: step.id, parameterValues: null });
+    await repo.addChecklistItem(ddcl.id, { stepId: step.id, order: undefined, parameterValues: null }, (await repo.listUsers())[0]!.id);
     await seedDdclWithItem(repo, step.id, 'D2');
     const usage = Object.fromEntries((await repo.listSteps()).map((s) => [s.name, s.usageCount]));
     expect(usage).toEqual({ Used: 2, Unused: 0 });

@@ -32,7 +32,7 @@ export class ConflictError extends Error {
 /** Overload protection: the write limiter is full or the connection pool is exhausted (503). */
 export class ServiceBusyError extends Error {
   constructor(
-    public readonly reason: 'write-limit' | 'pool' | 'hash',
+    public readonly reason: 'write-limit' | 'pool' | 'hash' | 'lock-wait' | 'tx-timeout',
     public readonly retryAfterSeconds = 2,
   ) {
     super(`Service busy: ${reason}`);
@@ -99,5 +99,28 @@ export class AccountConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'AccountConflictError';
+  }
+}
+
+/** U3: a DDCL write that conflicts with the lock, the version chain or the status (409 with a code; BR3.8-BR3.10, BR3.14). */
+export type DdclConflictCode = 'lock_required' | 'locked_by_other' | 'newer_version_exists' | 'status_conflict';
+
+export class DdclConflictError extends Error {
+  constructor(
+    public readonly code: DdclConflictCode,
+    message: string,
+    /** Extra fields for the response body: the holder, the latest version or the current status. */
+    public readonly extra: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = 'DdclConflictError';
+  }
+}
+
+/** BR3.11: the DDCL is no longer a Draft, so its content cannot be changed (403). */
+export class DdclReadOnlyError extends ForbiddenError {
+  constructor(message = 'DDCL sudah dikirim dan tidak bisa diedit langsung. Buat versi baru untuk mengubahnya.') {
+    super(message);
+    this.name = 'DdclReadOnlyError';
   }
 }

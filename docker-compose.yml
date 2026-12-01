@@ -35,6 +35,9 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      # Edit lock of a DDCL (U3): lifetime without activity, and how often an open screen renews it (must be < half).
+      LOCK_TTL_MINUTES: ${LOCK_TTL_MINUTES:-15}
+      LOCK_RENEW_MINUTES: ${LOCK_RENEW_MINUTES:-5}
       # scrypt runs in the libuv pool: 8 threads keep two hashes plus database work from queueing behind each other.
       UV_THREADPOOL_SIZE: 8
       DDCL_TEMPLATE_PATH: ${DDCL_TEMPLATE_PATH:-/app/template/DDCL BCAS PROD 202611 - TEMPLATE.xlsx}

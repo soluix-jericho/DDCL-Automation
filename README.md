@@ -7,8 +7,12 @@ dengan PostgreSQL 16. Semuanya berjalan lokal lewat Docker Compose.
 ## Menjalankan
 
 1. Salin `.env.example` menjadi `.env`, lalu ganti nilainya (`.env` tidak boleh dikomit).
-   - `DATABASE_URL` memakai `?connection_limit=10` (ukuran pool koneksi). Jika `.env` Anda sudah ada dari versi sebelumnya,
-     tambahkan bagian itu ke `DATABASE_URL`.
+   - `DATABASE_URL` memakai `?connection_limit=14` (ukuran pool koneksi; sebelum U3 nilainya 10, dinaikkan karena ada dua
+     pembatas tulis, Library 4 dan DDCL 4, di atas pembacaan dan sesi). Jika `.env` Anda sudah ada dari versi sebelumnya,
+     ubah atau tambahkan bagian itu di `DATABASE_URL`.
+   - Dari Unit penyusunan DDCL (U3) ada dua variabel lock: `LOCK_TTL_MINUTES` (bawaan 15) dan `LOCK_RENEW_MINUTES`
+     (bawaan 5; harus kurang dari separuh `LOCK_TTL_MINUTES`). Nilai yang tidak sah membuat backend gagal start dengan
+     pesan yang menyebut nama variabelnya.
    - Backend memakai `POSTGRES_USER`, `POSTGRES_PASSWORD`, dan `POSTGRES_DB` untuk `psql` dan `pg_dump` (dibaca Compose,
      tidak ada variabel baru yang wajib).
    - Dari Unit akun pengguna (U4) ada variabel baru: `ALLOWED_ORIGINS` (menggantikan `FRONTEND_ORIGIN`; backend tidak
@@ -20,6 +24,26 @@ dengan PostgreSQL 16. Semuanya berjalan lokal lewat Docker Compose.
 
 Backend memulai dengan `backend/scripts/start-prod.sh`: cadangan basis data bila ada migrasi tertunda (lihat di bawah),
 `prisma migrate deploy`, lalu server.
+
+## Menyusun DDCL: lock, status, dan versi
+
+- **Lock edit.** Satu DDCL berstatus Draft hanya diedit satu orang pada satu waktu. Pembuat langsung memegang lock; layar
+  edit yang terbuka memperpanjangnya tiap `LOCK_RENEW_MINUTES` dan melepasnya saat ditutup. Lock yang tidak diperpanjang
+  habis sendiri setelah `LOCK_TTL_MINUTES` (dihitung dengan jam basis data, tanpa tugas latar belakang). Pengguna lain
+  melihat mode baca dengan nama pemegang. Bila lock habis di tengah menyimpan, simpanan ditolak (409) dan layar menawarkan
+  **Ambil lock lagi**; isian tidak hilang dan tidak ada simpan ulang otomatis.
+- **Status** berjalan satu arah: Draft, Sudah Dikirim, Tereksekusi, Di-rollback. Sesudah Draft, isi DDCL read-only; yang
+  boleh hanya memperbaiki tanggal status, melanjutkan status, dan membuat versi baru.
+- **Versi baru** dibuat dari DDCL yang sudah dikirim (selalu dari versi terbaru keluarganya): salinan penuh berstatus Draft
+  bernama `<judul versi 1> v<N>`, dikunci pembuatnya. Hanya admin yang boleh menghapus DDCL, dan hanya yang masih Draft.
+- **Log kejadian** (JSON di `docker compose logs backend`), mis. `docker compose logs backend | grep '"event":"status_changed"'`.
+  Nama kejadian: `status_changed`, `version_created`, `ddcl_deleted`, `lock_acquired`, `lock_released`, `dates_changed`,
+  `lock_conflict`, `newer_version_exists`, `readonly_write_rejected`, `write_busy`. Log tidak memuat isi header, nilai isian,
+  atau tanggal; `dates_changed` hanya menyebut nama field.
+- **Migrasi U3** (`20261201000000_u3_ddcl_composition`) menambah dua status, kolom versi, tanggal status, lock, dan tabel
+  rollback, dalam satu transaksi. Cadangan pra-migrasi (di bawah) dibuat otomatis sebelum migrasi ini diterapkan. Pemulihan
+  bila migrasi atau kode U3 bermasalah: ikuti "Pemulihan dari dump" dan pilih dump yang dibuat tepat sebelum migrasi U3.
+  Perhatian: `BACKUP_KEEP` (bawaan 10) membuang dump lama; naikkan nilainya bila dump pra-U3 tidak boleh hilang.
 
 ## Akun dan masuk pertama kali
 
@@ -115,6 +139,13 @@ di bawah 2 detik, antrean hash penuh menjawab 503) dijalankan sendiri, manual at
 
 ```bash
 docker compose run --rm backend npx vitest run -c vitest.load.config.ts tests/load/auth.load.test.ts
+```
+
+Test beban penyusunan DDCL (U3: 2.000 DDCL, 20 pengguna serentak dalam gelombang empat tulis, dan satu DDCL kasus terburuk
+200 + 200 baris) dijalankan sendiri:
+
+```bash
+docker compose run --rm backend npx vitest run -c vitest.load.config.ts tests/load/ddcl.load.test.ts
 ```
 
 Di CI berjalan mingguan lewat `.github/workflows/load-test.yml` dengan snapshot 5 KB. Jalan penuh lokal memakai

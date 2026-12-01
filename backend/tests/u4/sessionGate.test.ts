@@ -1,3 +1,4 @@
+import { ddclBody } from '../helpers/ddcl';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ROUTE_ROLES } from '../../src/roles';
@@ -197,7 +198,7 @@ describe('who is acting comes from the session only (BR4.16)', () => {
       method: 'POST',
       url: '/api/v1/ddcls',
       headers: app.as('editor'),
-      payload: { title: 'D', createdByUserId: app.users.admin.id, createdBy: 'Orang Lain' },
+      payload: { ...ddclBody('D'), createdByUserId: app.users.admin.id, createdBy: 'Orang Lain' },
     });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ createdByUserId: app.users.editor.id, createdBy: 'editor' });

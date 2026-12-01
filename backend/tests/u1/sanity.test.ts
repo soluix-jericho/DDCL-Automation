@@ -29,6 +29,7 @@ describe('sanity: test runner and config', () => {
       cookieSecure: true,
       trustProxy: true,
       admin: { email: 'A@B.test', password: 'secret-password', name: 'Ada' },
+      lock: { ttlMinutes: 15, renewMinutes: 5 },
     });
   });
 

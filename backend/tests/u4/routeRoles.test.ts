@@ -25,6 +25,8 @@ afterEach(async () => {
 });
 
 const step = { name: 'S', category: 'Database', kind: 'forward', columns: [{ lines: ['x'] }] };
+import { ddclBody } from '../helpers/ddcl';
+
 type Role = 'viewer' | 'editor' | 'admin';
 const send = (role: Role, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown) =>
   app.rawInject({ method, url: `/api/v1${url}`, headers: app.as(role), ...(payload === undefined ? {} : { payload: payload as never }) });
@@ -32,7 +34,7 @@ const send = (role: Role, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: stri
 describe('route role matrix (BR4.9, NFR2.27)', () => {
   it('viewer reads everything (steps, bundles, categories, export) and writes nothing', async () => {
     const s = (await send('editor', 'POST', '/steps', step)).json();
-    const d = (await send('editor', 'POST', '/ddcls', { title: 'D' })).json();
+    const d = (await send('editor', 'POST', '/ddcls', ddclBody('D'))).json();
     for (const url of ['/steps', '/steps/categories', `/steps/${s.id}`, `/steps/${s.id}/impact`, '/bundles', `/ddcls/${d.id}/export`]) {
       expect((await send('viewer', 'GET', url)).statusCode, url).toBe(200);
     }
@@ -52,7 +54,7 @@ describe('route role matrix (BR4.9, NFR2.27)', () => {
     const b = await send('editor', 'POST', '/bundles', { name: 'B', forwardStepIds: [id], rollbackStepIds: [] });
     expect(b.statusCode).toBe(201);
     expect((await send('editor', 'PATCH', `/bundles/${b.json().id}`, { name: 'B2', forwardStepIds: [id], rollbackStepIds: [] })).statusCode).toBe(200);
-    const d = await send('editor', 'POST', '/ddcls', { title: 'D' });
+    const d = await send('editor', 'POST', '/ddcls', ddclBody('D'));
     expect(d.statusCode).toBe(201);
     expect((await send('editor', 'POST', `/ddcls/${d.json().id}/checklist-items`, { stepId: id })).statusCode).toBe(201);
     expect((await send('editor', 'DELETE', `/steps/${id}`)).statusCode).toBe(403);

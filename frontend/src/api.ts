@@ -102,20 +102,92 @@ export interface ReleaseHeaderInput {
   technicalChange?: string;
 }
 
-export interface Ddcl {
-  id: string;
-  title: string;
-  status: string;
-  /** Name of the creator (derived on the server from the signed-in account). */
-  createdBy: string;
-  tabLabel: string;
+export type DdclStatus = 'Draft' | 'Sudah Dikirim' | 'Tereksekusi' | 'Di-rollback';
+
+/** BR3.9: what the server says about the edit lock; `renewEveryMs` tells the open screen how often to renew. */
+export interface LockInfo {
+  lockedBy: string | null;
+  lockExpiresAt: string | null;
+  lockedByMe: boolean;
+  renewEveryMs: number;
 }
+
+export interface StepView {
+  id: string;
+  name: string;
+  category: string;
+  kind: 'forward' | 'rollback';
+  columns: StepColumnData[];
+  attachments: AttachmentData[];
+}
+
+export type ParameterValues = Record<string, string | null>;
 
 export interface ChecklistItem {
   id: string;
+  ddclId: string;
+  stepId: string | null;
   order: number;
-  stepId: string;
-  parameterValues: Record<string, string> | null;
+  source: 'step' | 'bundle';
+  parameterValues: ParameterValues | null;
+  step: StepView;
+  variables: string[];
+  /** BR3.6: the Library step has no rollback partner. */
+  noRollback: boolean;
+  rollbackItemId: string | null;
+}
+
+export interface RollbackItem {
+  id: string;
+  ddclId: string;
+  checklistItemId: string | null;
+  order: number;
+  source: 'step' | 'bundle';
+  parameterValues: ParameterValues | null;
+  step: StepView;
+  variables: string[];
+}
+
+export interface VersionRef {
+  id: string;
+  versionNumber: number;
+  title: string;
+  status: DdclStatus;
+}
+
+export interface ReleaseHeaderView {
+  date: string | null;
+  startDate: string | null;
+  impactedSystem: string | null;
+  environment: string | null;
+  phaseRelease: string | null;
+  releaseObjective: string | null;
+  technicalChange: string | null;
+}
+
+/** GET /ddcls/{id} (and the body of create, header, status and version routes). */
+export interface Ddcl {
+  id: string;
+  title: string;
+  status: DdclStatus;
+  /** Name of the creator (derived on the server from the signed-in account). */
+  createdBy: string;
+  tabLabel: string;
+  createdAt: string;
+  familyId: string;
+  versionNumber: number;
+  parentDdclId: string | null;
+  sentAt: string | null;
+  executedAt: string | null;
+  rolledBackAt: string | null;
+  rollbackNote: string | null;
+  releaseHeader: ReleaseHeaderView | null;
+  lock: LockInfo;
+  checklistItems: ChecklistItem[];
+  rollbackItems: RollbackItem[];
+  versions: VersionRef[];
+  /** BR3.13: an empty table with the template's columns; v1 stores no capture data. */
+  capture: { columns: string[]; rows: unknown[] };
 }
 
 export const GENERIC_ERROR = 'Terjadi kesalahan pada server. Silakan coba lagi.';
@@ -194,6 +266,10 @@ export class ApiError extends Error {
     /** 409 name clash: the full step or bundle that already exists, and which part of the request clashed. */
     public readonly existing: unknown = null,
     public readonly conflictOn: 'step' | 'rollbackStep' | 'bundle' | null = null,
+    /** The error code of the body (U3 409s: lock_required, locked_by_other, newer_version_exists, status_conflict). */
+    public readonly code: string | null = null,
+    /** The whole error body, for the extra fields of a 409 (lockedBy, latestId, status). */
+    public readonly data: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -211,6 +287,7 @@ async function readError(res: Response): Promise<ApiError> {
     fields?: string[];
     existing?: unknown;
     conflictOn?: 'step' | 'rollbackStep' | 'bundle';
+    [extra: string]: unknown;
   } = {};
   try {
     body = await res.json();
@@ -218,7 +295,8 @@ async function readError(res: Response): Promise<ApiError> {
     /* non-JSON error body: fall through to defaults */
   }
   if (res.status === 401) return new ApiError(UNAUTHORIZED_MESSAGE, 401);
-  if (res.status === 403) return new ApiError(FORBIDDEN_MESSAGE, 403);
+  // U3: a 403 on a DDCL write carries the reason (read-only); other 403s stay generic.
+  if (res.status === 403) return new ApiError(body.error === 'read_only' && body.message ? body.message : FORBIDDEN_MESSAGE, 403);
   if (res.status === 429) return new ApiError(TOO_MANY_MESSAGE, 429);
   if (res.status === 503 && body.error === 'service_busy') {
     // Overload protection: say so, and never retry on our own (a retried write could duplicate data).
@@ -235,6 +313,8 @@ async function readError(res: Response): Promise<ApiError> {
     body.fields ?? [],
     body.existing ?? null,
     body.conflictOn ?? null,
+    body.error ?? null,
+    body as Record<string, unknown>,
   );
 }
 
@@ -323,11 +403,105 @@ export async function createDdcl(input: {
   return (await request('/api/v1/ddcls', json(input))).json();
 }
 
+const ddclPath = (id: string) => `/api/v1/ddcls/${encodeURIComponent(id)}`;
+
+// U3: no retry on any of these writes (a retried write could duplicate a row); only GET may be repeated by the caller.
+export async function getDdcl(id: string): Promise<Ddcl> {
+  return (await request(ddclPath(id))).json();
+}
+
+export async function patchHeader(
+  id: string,
+  input: { title?: string; releaseHeader?: ReleaseHeaderInput },
+): Promise<Ddcl> {
+  return (await request(ddclPath(id), json(input, 'PATCH'))).json();
+}
+
+export async function lockDdcl(id: string): Promise<LockInfo> {
+  return (await request(`${ddclPath(id)}/lock`, { method: 'POST' })).json();
+}
+
+export async function unlockDdcl(id: string): Promise<void> {
+  await request(`${ddclPath(id)}/lock`, { method: 'DELETE' });
+}
+
+export interface ItemResult {
+  id: string;
+  order: number;
+  parameterValues: ParameterValues | null;
+  rollbackItemId?: string | null;
+}
+
 export async function addChecklistItem(
   ddclId: string,
-  input: { stepId: string; parameterValues: Record<string, string> },
-): Promise<ChecklistItem> {
-  return (await request(`/api/v1/ddcls/${ddclId}/checklist-items`, json(input))).json();
+  input: { stepId: string; order?: number; parameterValues?: ParameterValues },
+): Promise<ItemResult> {
+  return (await request(`${ddclPath(ddclId)}/checklist-items`, json(input))).json();
+}
+
+export async function patchChecklistItem(
+  ddclId: string,
+  itemId: string,
+  input: { order?: number; parameterValues?: ParameterValues },
+): Promise<ItemResult> {
+  return (await request(`${ddclPath(ddclId)}/checklist-items/${encodeURIComponent(itemId)}`, json(input, 'PATCH'))).json();
+}
+
+export async function deleteChecklistItem(ddclId: string, itemId: string): Promise<void> {
+  await request(`${ddclPath(ddclId)}/checklist-items/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+}
+
+export async function duplicateChecklistItem(ddclId: string, itemId: string): Promise<ItemResult> {
+  return (await request(`${ddclPath(ddclId)}/checklist-items/${encodeURIComponent(itemId)}/duplicate`, { method: 'POST' })).json();
+}
+
+export async function installBundle(
+  ddclId: string,
+  input: { bundleId: string; order?: number },
+): Promise<{ added: number; rollbackAdded: number; bundleHasNoRollback: boolean }> {
+  return (await request(`${ddclPath(ddclId)}/bundle-items`, json(input))).json();
+}
+
+export async function patchRollbackItem(
+  ddclId: string,
+  rid: string,
+  input: { order?: number; parameterValues?: ParameterValues },
+): Promise<ItemResult> {
+  return (await request(`${ddclPath(ddclId)}/rollback-items/${encodeURIComponent(rid)}`, json(input, 'PATCH'))).json();
+}
+
+export async function deleteRollbackItem(ddclId: string, rid: string): Promise<void> {
+  await request(`${ddclPath(ddclId)}/rollback-items/${encodeURIComponent(rid)}`, { method: 'DELETE' });
+}
+
+export async function submitDdcl(id: string, input: { sentAt?: string } = {}): Promise<Ddcl> {
+  return (await request(`${ddclPath(id)}/submit`, json(input))).json();
+}
+
+export async function executeDdcl(id: string, input: { executedAt?: string } = {}): Promise<Ddcl> {
+  return (await request(`${ddclPath(id)}/execute`, json(input))).json();
+}
+
+export async function rollbackDdcl(
+  id: string,
+  input: { rolledBackAt?: string; rollbackNote?: string } = {},
+): Promise<Ddcl> {
+  return (await request(`${ddclPath(id)}/rollback`, json(input))).json();
+}
+
+export async function patchDates(
+  id: string,
+  input: { sentAt?: string; executedAt?: string; rolledBackAt?: string },
+): Promise<Ddcl> {
+  return (await request(`${ddclPath(id)}/dates`, json(input, 'PATCH'))).json();
+}
+
+export async function createVersion(id: string): Promise<Ddcl> {
+  return (await request(`${ddclPath(id)}/versions`, { method: 'POST' })).json();
+}
+
+export async function deleteDdcl(id: string): Promise<void> {
+  await request(ddclPath(id), { method: 'DELETE' });
 }
 
 export async function exportDdcl(ddclId: string): Promise<{ blob: Blob; fileName: string }> {

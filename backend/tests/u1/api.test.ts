@@ -1,3 +1,4 @@
+import { ddclBody } from '../helpers/ddcl';
 import { PrismaClient } from '@prisma/client';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -63,7 +64,7 @@ const stepPayload = (name: string, category: string) => ({
   name,
   category,
   kind: 'forward',
-  columns: [{ lines: ['langkah'] }],
+  columns: [{ lines: ['langkah {file} {pod}'] }],
 });
 
 async function createStep(name = 'Update Image', category = 'Database') {
@@ -108,7 +109,7 @@ describe('DDCL API', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/ddcls',
-      payload: { title: 'DDCL 1', releaseHeader: { date: '2026-10-26', environment: 'PROD' } },
+      payload: ddclBody('DDCL 1'),
     });
     expect(res.statusCode).toBe(201);
     const body = res.json();
@@ -124,15 +125,15 @@ describe('DDCL API', () => {
   it('adds a checklist item (201) and 404s for unknown DDCL', async () => {
     const step = await createStep();
     const d = (
-      await app.inject({ method: 'POST', url: '/api/v1/ddcls', payload: { title: 'T' } })
+      await app.inject({ method: 'POST', url: '/api/v1/ddcls', payload: ddclBody('T') })
     ).json();
     const ok = await app.inject({
       method: 'POST',
       url: `/api/v1/ddcls/${d.id}/checklist-items`,
-      payload: { stepId: step.id, parameterValues: { image: 'a:1' } },
+      payload: { stepId: step.id, parameterValues: { file: 'a:1' } },
     });
     expect(ok.statusCode).toBe(201);
-    expect(ok.json()).toMatchObject({ order: 1, parameterValues: { image: 'a:1' } });
+    expect(ok.json()).toMatchObject({ order: 1, parameterValues: { file: 'a:1' } });
     const missing = await app.inject({
       method: 'POST',
       url: '/api/v1/ddcls/nope/checklist-items',
@@ -149,13 +150,13 @@ describe('export API', () => {
       await app.inject({
         method: 'POST',
         url: '/api/v1/ddcls',
-        payload: { title: 'T', releaseHeader: { date: '2026-10-26', impactedSystem: 'CES' } },
+        payload: ddclBody('T'),
       })
     ).json();
     await app.inject({
       method: 'POST',
       url: `/api/v1/ddcls/${d.id}/checklist-items`,
-      payload: { stepId: step.id, parameterValues: { p: '=SUM(1)' } },
+      payload: { stepId: step.id, parameterValues: { pod: '=SUM(1)' } },
     });
     return d.id as string;
   }

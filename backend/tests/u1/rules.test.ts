@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../src/errors';
-import {
-  INITIAL_STATUS,
-  MAX_PARAMETERS,
-  tabLabel,
-  validateChecklistInput,
-  validateDdclInput,
-} from '../../src/rules';
+import { INITIAL_STATUS, tabLabel } from '../../src/rules';
 import { validateStepBody } from '../../src/stepRules';
 
 function fieldsOf(fn: () => unknown): string[] {
@@ -66,48 +60,5 @@ describe('constants and labels (BR1.2, BR1.7)', () => {
   it('tab label falls back when the date is empty', () => {
     expect(tabLabel(null, 'DDCL')).toBe('DDCL');
     expect(tabLabel('  ')).toBe('');
-  });
-});
-
-describe('DDCL input validation', () => {
-  it('requires a title', () => {
-    expect(fieldsOf(() => validateDdclInput({ releaseHeader: {} }))).toEqual(['title']);
-  });
-
-  it('accepts an empty header (no mandatory fields in the skeleton)', () => {
-    expect(validateDdclInput({ title: 'T' })).toEqual({ title: 'T', releaseHeader: {} });
-  });
-
-  it('rejects malformed dates and non-string header fields', () => {
-    expect(
-      fieldsOf(() =>
-        validateDdclInput({ title: 'T', releaseHeader: { date: '26-10-2026', environment: 5 } }),
-      ),
-    ).toEqual(['date', 'environment']);
-    expect(
-      fieldsOf(() => validateDdclInput({ title: 'T', releaseHeader: { date: '2026-02-31' } })),
-    ).toEqual(['date']);
-  });
-});
-
-describe('checklist input validation', () => {
-  it('requires stepId', () => {
-    expect(fieldsOf(() => validateChecklistInput({}))).toEqual(['stepId']);
-  });
-
-  it('keeps parameter values verbatim, including leading "="', () => {
-    expect(
-      validateChecklistInput({ stepId: 's1', parameterValues: { a: '=1+1', b: ' x ' } }),
-    ).toEqual({ stepId: 's1', parameterValues: { a: '=1+1', b: ' x ' } });
-  });
-
-  it('rejects non-string values and too many parameters', () => {
-    expect(
-      fieldsOf(() => validateChecklistInput({ stepId: 's', parameterValues: { a: 1 } })),
-    ).toEqual(['parameterValues']);
-    const many = Object.fromEntries(Array.from({ length: MAX_PARAMETERS + 1 }, (_, i) => [`p${i}`, 'v']));
-    expect(
-      fieldsOf(() => validateChecklistInput({ stepId: 's', parameterValues: many })),
-    ).toEqual(['parameterValues']);
   });
 });

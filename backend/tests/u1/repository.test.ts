@@ -49,15 +49,16 @@ describe('repository', () => {
   it('adds a checklist item with order 1 and reads it back for export', async () => {
     const step = await repo.createStep(stepBody({ name: 'Update Image', category: 'Database' }));
     const d = await repo.createDdcl({ title: 'T', releaseHeader: {} }, creatorId);
-    const item = await repo.addChecklistItem(d.id, {
-      stepId: step.id,
-      parameterValues: { image: 'app:1.0' },
-    });
+    const item = await repo.addChecklistItem(
+      d.id,
+      { stepId: step.id, order: undefined, parameterValues: { file: 'app:1.0' } },
+      creatorId,
+    );
     expect(item.order).toBe(1);
     const full = await repo.getDdclForExport(d.id);
     expect(full?.checklistItems).toHaveLength(1);
     expect(full?.checklistItems[0]?.step?.name).toBe('Update Image');
-    expect(full?.checklistItems[0]?.parameterValues).toEqual({ image: 'app:1.0' });
+    expect(full?.checklistItems[0]?.parameterValues).toEqual({ file: 'app:1.0' });
   });
 
   it('returns null from getDdclForExport for an unknown id', async () => {
@@ -67,11 +68,11 @@ describe('repository', () => {
   it('rejects checklist items for a missing DDCL or missing step with NotFoundError', async () => {
     const step = await repo.createStep(stepBody({ name: 'S', category: 'Database' }));
     await expect(
-      repo.addChecklistItem('missing', { stepId: step.id, parameterValues: null }),
+      repo.addChecklistItem('missing', { stepId: step.id, order: undefined, parameterValues: null }, creatorId),
     ).rejects.toBeInstanceOf(NotFoundError);
     const d = await repo.createDdcl({ title: 'T', releaseHeader: {} }, creatorId);
     await expect(
-      repo.addChecklistItem(d.id, { stepId: 'missing', parameterValues: null }),
+      repo.addChecklistItem(d.id, { stepId: 'missing', order: undefined, parameterValues: null }, creatorId),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 

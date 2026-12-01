@@ -1,10 +1,11 @@
+import { ddclBody } from '../helpers/ddcl';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { AuthApp } from '../u4/helpers';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RetryExhausted, ServiceBusyError } from '../../src/errors';
 import { createRepository } from '../../src/repository';
-import { createTestPrisma, truncateAll } from '../helpers/db';
-import { makeApp, seedDdclWithItem, seedStep, stepJson } from './helpers';
+import { createTestPrisma, makeDdcl, truncateAll } from '../helpers/db';
+import { makeApp, seedStep, stepJson } from './helpers';
 
 let prisma: PrismaClient;
 let app: AuthApp;
@@ -180,7 +181,9 @@ describe('GET, PATCH, DELETE /api/v1/steps/:id', () => {
   it('previews the impact, then deletes with 200 and the same impact; a second delete is 404', async () => {
     const rb = (await post(stepJson({ name: 'Balik', kind: 'rollback' }))).json();
     const fwd = (await post(stepJson({ name: 'Maju', pairedRollbackStepId: rb.id }))).json();
-    await seedDdclWithItem(createRepository(prisma), rb.id);
+    // A rollback step can no longer enter a checklist through the API (BR3.2); the impact count still sees such a row.
+    const holder = await makeDdcl(prisma, { createdByUserId: app.users.admin.id });
+    await prisma.checklistItem.create({ data: { ddclId: holder.id, stepId: rb.id, stepSnapshot: {} } });
     const preview = await app.inject({ method: 'GET', url: `/api/v1/steps/${rb.id}/impact` });
     expect(preview.statusCode).toBe(200);
     expect(preview.json()).toMatchObject({ usageCount: 1, checklistItems: 1, pairLost: [{ id: fwd.id, name: 'Maju' }] });
@@ -231,7 +234,7 @@ describe('payload sizes (NFR1.8, NFR1.10)', () => {
     expect(await prisma.step.count()).toBe(0);
   }, 60000);
 
-  it('keeps the default 1 MiB limit on U1 routes (only Library write routes are raised)', async () => {
+  it('keeps a small body limit on DDCL routes (only Library write routes are raised to 24 MiB)', async () => {
     const big = 'q'.repeat(2 * 1024 * 1024);
     const res = await app.inject({ method: 'POST', url: '/api/v1/ddcls', payload: { title: big } });
     expect(res.statusCode).toBe(413);
@@ -284,7 +287,7 @@ describe('error mapping to HTTP (reliability-design.md)', () => {
 
   it('still lets a step be added to a DDCL and exports through the U1 flow after Library changes', async () => {
     const step = await seedStep(createRepository(prisma), { name: 'Dipasang' });
-    const d = (await app.inject({ method: 'POST', url: '/api/v1/ddcls', payload: { title: 'T' } })).json();
+    const d = (await app.inject({ method: 'POST', url: '/api/v1/ddcls', payload: ddclBody('T') })).json();
     const ok = await app.inject({
       method: 'POST',
       url: `/api/v1/ddcls/${d.id}/checklist-items`,

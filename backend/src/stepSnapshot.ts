@@ -35,7 +35,7 @@ export function toStepContent(s: StepRow): StepContent {
   };
 }
 
-function withoutPair({ pairedRollbackStepId: _pair, ...rest }: StepContent) {
+export function withoutPair({ pairedRollbackStepId: _pair, ...rest }: StepContent) {
   return rest;
 }
 

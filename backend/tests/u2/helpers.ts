@@ -62,6 +62,6 @@ export async function seedDdclWithItem(repo: Repository, stepId: string, title =
   const [creator] = await repo.listUsers();
   if (!creator) throw new Error('seedDdclWithItem needs an account: build the app with makeApp first');
   const ddcl = await repo.createDdcl({ title, releaseHeader: {} }, creator.id);
-  const item = await repo.addChecklistItem(ddcl.id, { stepId, parameterValues: null });
+  const item = await repo.addChecklistItem(ddcl.id, { stepId, order: undefined, parameterValues: null }, creator.id);
   return { ddcl, item };
 }

@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestPrisma, truncateAll } from '../helpers/db';
+import { createTestPrisma, makeDdcl, truncateAll } from '../helpers/db';
 import { makeUser } from '../u4/helpers';
 
 let prisma: PrismaClient;
@@ -21,8 +21,8 @@ async function makeStep(name = 'Step A', category = 'Database', kind: 'forward' 
   return prisma.step.create({ data: { name, category, kind } });
 }
 
-async function makeDdcl() {
-  return prisma.ddclDocument.create({ data: { title: 'D', createdByUserId: (await makeUser(prisma)).id } });
+async function newDdcl() {
+  return makeDdcl(prisma, { title: 'D', createdByUserId: (await makeUser(prisma)).id });
 }
 
 describe('Step columns, lines and attachments', () => {
@@ -79,7 +79,7 @@ describe('Step columns, lines and attachments', () => {
 
 describe('ChecklistItem snapshot (BR2.8)', () => {
   it('allows a null stepId but requires stepSnapshot', async () => {
-    const d = await makeDdcl();
+    const d = await newDdcl();
     const ok = await prisma.checklistItem.create({
       data: { ddclId: d.id, stepId: null, stepSnapshot: SNAPSHOT },
     });
@@ -93,7 +93,7 @@ describe('ChecklistItem snapshot (BR2.8)', () => {
 
   it('refuses deleting a step an item still references (RESTRICT; the delete code clears it first)', async () => {
     const step = await makeStep();
-    const d = await makeDdcl();
+    const d = await newDdcl();
     await prisma.checklistItem.create({ data: { ddclId: d.id, stepId: step.id, stepSnapshot: SNAPSHOT } });
     await expect(prisma.step.delete({ where: { id: step.id } })).rejects.toThrow();
   });

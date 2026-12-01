@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestPrisma, truncateAll } from '../helpers/db';
+import { createTestPrisma, makeDdcl, truncateAll } from '../helpers/db';
 import { makeSession, makeUser } from './helpers';
 
 let prisma: PrismaClient;
@@ -52,14 +52,14 @@ describe('U4 data model (database behaviour)', () => {
 
   it('rejects a Session or DdclDocument pointing at a missing user (foreign keys)', async () => {
     expect(await code(prisma.session.create({ data: { userId: 'nope', tokenHash: 't' } }))).toBe('P2003');
-    expect(await code(prisma.ddclDocument.create({ data: { title: 'D', createdByUserId: 'nope' } }))).toBe(
+    expect(await code(makeDdcl(prisma, { title: 'D', createdByUserId: 'nope' }))).toBe(
       'P2003',
     );
   });
 
   it('never deletes a user that has DDCLs, sessions or audit rows (RESTRICT)', async () => {
     const u = await makeUser(prisma);
-    await prisma.ddclDocument.create({ data: { title: 'D', createdByUserId: u.id } });
+    await makeDdcl(prisma, { title: 'D', createdByUserId: u.id });
     expect(await code(prisma.user.delete({ where: { id: u.id } }))).toBe('P2003');
 
     const v = await makeUser(prisma);
@@ -72,7 +72,7 @@ describe('U4 data model (database behaviour)', () => {
   });
 
   it('lets DdclDocument.createdByUserId stay NULL in the database (enforced by the application)', async () => {
-    const d = await prisma.ddclDocument.create({ data: { title: 'D' } });
+    const d = await makeDdcl(prisma, { title: 'D' });
     expect(d.createdByUserId).toBeNull();
   });
 

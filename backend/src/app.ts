@@ -11,6 +11,8 @@ import { Prisma } from '@prisma/client';
 import {
   AccountConflictError,
   ConflictError,
+  DdclConflictError,
+  DdclReadOnlyError,
   ForbiddenError,
   TooManyAttemptsError,
   UnauthorizedError,
@@ -28,7 +30,8 @@ import { registerAuthRoutes } from './authRoutes';
 import { registerLibraryRoutes } from './libraryRoutes';
 import { registerSessionGate } from './sessionGate';
 import { registerUserRoutes } from './userRoutes';
-import { tabLabel, validateChecklistInput, validateDdclInput } from './rules';
+import { registerDdclRoutes } from './ddclRoutes';
+import { logDdclEvent } from './ddclEventLog';
 import { createWriteLimiter, WriteLimiter } from './writeLimiter';
 
 export { SESSION_COOKIE } from './sessionToken';
@@ -43,6 +46,8 @@ export interface BuildAppOptions {
   logger?: Record<string, unknown> | boolean;
   /** Library write limiter; tests pass their own to observe slots. Default: 4 concurrent writes. */
   writeLimiter?: WriteLimiter;
+  /** DDCL write limiter, separate from the Library's (NFR2.45); tests pass their own. Default: 4 concurrent writes. */
+  ddclLimiter?: WriteLimiter;
   /** Test seam: sees every registered route, so a test can check that none escapes the gate (NFR5.20). */
   onRoute?: (route: { method: string | string[]; url: string }) => void;
 }
@@ -84,6 +89,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   repo.setWarnSink((obj, msg) => app.log.warn(obj, msg));
+  repo.setEventSink(app.log);
   if (opts.onRoute) {
     const seen = opts.onRoute;
     app.addHook('onRoute', (route) => seen({ method: route.method, url: route.url }));
@@ -104,6 +110,22 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }
     if (err instanceof UnauthorizedError) {
       return reply.code(401).send({ error: 'unauthorized' });
+    }
+    if (err instanceof DdclReadOnlyError) {
+      logDdclEvent(request.log, { event: 'readonly_write_rejected', userId: request.auth?.user.id });
+      return reply.code(403).send({ error: 'read_only', message: err.message });
+    }
+    if (err instanceof DdclConflictError) {
+      if (err.code === 'locked_by_other') {
+        logDdclEvent(request.log, { event: 'lock_conflict', userId: request.auth?.user.id });
+      } else if (err.code === 'newer_version_exists') {
+        logDdclEvent(request.log, {
+          event: 'newer_version_exists',
+          userId: request.auth?.user.id,
+          otherDdclId: err.extra.latestId as string | undefined,
+        });
+      }
+      return reply.code(409).send({ error: err.code, message: err.message, ...err.extra });
     }
     if (err instanceof ForbiddenError) {
       return reply.code(403).send({ error: 'forbidden', message: err.message });
@@ -134,7 +156,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       });
     }
     if (err instanceof ServiceBusyError) {
-      request.log.warn({ reason: err.reason, path: request.url }, 'Request rejected: service busy');
+      request.log.warn({ event: 'write_busy', reason: err.reason, path: request.url }, 'Request rejected: service busy');
       return reply
         .code(503)
         .header('Retry-After', String(err.retryAfterSeconds))
@@ -194,16 +216,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       registerAuditRoutes(api, { repo });
       registerLibraryRoutes(api, { repo, limiter: opts.writeLimiter ?? createWriteLimiter() });
 
-      api.post('/ddcls', async (request, reply) => {
-        const input = validateDdclInput(request.body);
-        const ddcl = await repo.createDdcl(input, request.auth!.user.id);
-        return reply.code(201).send({ ...ddcl, tabLabel: tabLabel(ddcl.releaseHeader?.date, ddcl.title) });
-      });
-
-      api.post<{ Params: { id: string } }>('/ddcls/:id/checklist-items', async (request, reply) => {
-        const input = validateChecklistInput(request.body);
-        return reply.code(201).send(await repo.addChecklistItem(request.params.id, input));
-      });
+      registerDdclRoutes(api, { repo, limiter: opts.ddclLimiter ?? createWriteLimiter() });
 
       api.get<{ Params: { id: string } }>('/ddcls/:id/export', async (request, reply) => {
         const ddcl = await repo.getDdclForExport(request.params.id);
