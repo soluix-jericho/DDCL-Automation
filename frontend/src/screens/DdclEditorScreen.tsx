@@ -176,7 +176,9 @@ export function DdclEditorScreen({ ddclId, steps, canWrite, canDelete, onOpen, o
   async function saveHeader() {
     const { title, ...rest } = headerDraft;
     const releaseHeader = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, v ?? ''])) as ReleaseHeaderInput;
-    await run(() => patchHeader(ddclId, { title, releaseHeader }));
+    // BR3.14: a derived version title ("<v1> vN") may exceed 200 characters, so it is sent only when changed.
+    const titleChanged = title !== undefined && title !== ddcl?.title;
+    await run(() => patchHeader(ddclId, titleChanged ? { title, releaseHeader } : { releaseHeader }));
   }
 
   async function changeStatus(action: StatusAction) {

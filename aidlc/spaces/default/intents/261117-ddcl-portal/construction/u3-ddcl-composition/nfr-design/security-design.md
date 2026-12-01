@@ -12,7 +12,7 @@ Urutan per permintaan (gagal di langkah mana pun menghentikan rantai):
 2. RoleRegistry: role minimal rute (403 bila kurang; NFR2.50).
 3. Pembatas tulis U3 (`onRequest`, sebelum badan dibaca; 503 bila penuh).
 4. Batas badan 256 KB dan skema Fastify (400 dengan daftar field; NFR2.40–NFR2.42).
-5. Transaksi `ddclTx`: kunci baris header, lalu cek status Draft (403) dan lock aktif milik pemanggil (409 `lock_required` atau `locked_by_other`) sebelum mengubah apa pun (NFR2.51, BR3.10, BR3.11).
+5. Transaksi `ddclTx`: kunci baris header, lalu cek **menurut rute** sebelum mengubah apa pun (NFR2.51, BR3.7, BR3.8, BR3.10, BR3.11, BR3.14, BR3.16). Rute yang mengubah isi DDCL (header, baris checklist, baris rollback, bundle) dan `submit` mensyaratkan status Draft (403 selain itu) dan lock aktif milik pemanggil (409 `lock_required` atau `locked_by_other`). Rute lain memakai syaratnya sendiri dan **tidak** mensyaratkan Draft atau lock: `execute` (status Sudah Dikirim), `rollback` (status Tereksekusi), `PATCH /dates` (status selain Draft, tanpa lock), `POST /versions` (status Sudah Dikirim, Tereksekusi, atau Di-rollback, dari versi terbaru keluarga), `DELETE /ddcls/{id}` (admin, Draft, tidak dikunci orang lain), `POST` dan `DELETE /lock` (mengelola lock itu sendiri). Tabel lengkap per rute ada di `code-generation/code-generation-plan.md`, bagian Deviasi 1.
 
 Pemeriksaan di layar (menyembunyikan tombol, mode baca) hanya kenyamanan; penegakan selalu di langkah 2 dan 5.
 

@@ -161,6 +161,21 @@ describe('editor: header and errors', () => {
     expect(env).toHaveValue('');
   });
 
+  it('saving the header sends the title only when it changed (derived version titles can exceed 200 characters)', async () => {
+    const { fetchMock } = serve(ddclView(), { 'PATCH /api/v1/ddcls/d1': () => json(200, ddclView()) });
+    open();
+    const env = await screen.findByTestId('edit-header-environment');
+    await userEvent.type(env, 'x');
+    await userEvent.click(screen.getByTestId('header-save'));
+    await screen.findByTestId('header-save');
+    const [first] = callsTo(fetchMock, 'PATCH', '/api/v1/ddcls/d1');
+    expect(bodyOf(first)).not.toHaveProperty('title');
+    await userEvent.type(screen.getByTestId('edit-header-title'), ' baru');
+    await userEvent.click(screen.getByTestId('header-save'));
+    const calls = callsTo(fetchMock, 'PATCH', '/api/v1/ddcls/d1');
+    expect(bodyOf(calls[calls.length - 1])).toHaveProperty('title', 'DDCL Uji baru');
+  });
+
   it('a 503 says the server is busy and keeps the typed values', async () => {
     serve(ddclView({ checklistItems: [item()] }), {
       'PATCH /api/v1/ddcls/d1/checklist-items/c1': () => json(503, { error: 'service_busy', message: 'x' }, { 'Retry-After': '2' }),
