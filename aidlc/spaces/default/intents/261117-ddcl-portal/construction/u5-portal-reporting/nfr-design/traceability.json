@@ -1,0 +1,27 @@
+{
+  "stage": "nfr-design",
+  "unit": "u5-portal-reporting",
+  "upstream_ids": ["NFR1.40","NFR1.41","NFR1.42","NFR1.43","NFR2.60","NFR2.61","NFR2.62","NFR2.63","NFR2.64","NFR2.65","NFR2.66","NFR1.44","NFR4.40","NFR1.45","NFR3.40","NFR3.41","NFR3.42","NFR3.43","NFR4.41","NFR4.42"],
+  "coverage": [
+    { "id": "NFR1.40", "status": "OK", "target": "performance-design.md: lima pembacaan berindeks dalam satu transaksi, anggaran waktu, test beban" },
+    { "id": "NFR1.41", "status": "OK", "target": "performance-design.md: bagian Layar (debounce, tanpa cache, tanpa muat ulang otomatis) dan anggaran waktu" },
+    { "id": "NFR1.42", "status": "OK", "target": "performance-design.md: tabel lima pembacaan tetap, tanpa N+1" },
+    { "id": "NFR1.43", "status": "OK", "target": "performance-design.md: debounce 300 ms dan pembatalan permintaan lama dengan AbortController" },
+    { "id": "NFR1.44", "status": "OK", "target": "scalability-design.md: satu instance tanpa status, paging di server, ambang peninjauan" },
+    { "id": "NFR1.45", "status": "OK", "target": "scalability-design.md: pemicu peninjauan ulang dan indeks trigram atau kolom turunan" },
+    { "id": "NFR2.60", "status": "OK", "target": "security-design.md: ROUTE_ROLES viewer dan test kelengkapan role U4" },
+    { "id": "NFR2.61", "status": "OK", "target": "security-design.md: hook batas 2 KB, hook parameter berulang, skema query Fastify" },
+    { "id": "NFR2.62", "status": "OK", "target": "security-design.md dan performance-design.md: parameter terikat, escape pola pencarian, peta kolom urutan tetap" },
+    { "id": "NFR2.63", "status": "OK", "target": "security-design.md: serializer respons berdaftar putih" },
+    { "id": "NFR2.64", "status": "OK", "target": "security-design.md: header Cache-Control no-store" },
+    { "id": "NFR2.65", "status": "OK", "target": "security-design.md: render teks React tanpa HTML mentah, pemotongan lewat CSS" },
+    { "id": "NFR2.66", "status": "OK", "target": "security-design.md dan observability-design.md: pesan generik, query disunting dari log" },
+    { "id": "NFR3.40", "status": "OK", "target": "reliability-design.md: transaksi baca saja, tanpa lock" },
+    { "id": "NFR3.41", "status": "OK", "target": "reliability-design.md: isolasi REPEATABLE READ satu gambaran untuk lima pembacaan" },
+    { "id": "NFR3.42", "status": "OK", "target": "reliability-design.md: statement_timeout 5 detik, pemetaan ke 503, pesan generik, Coba lagi di layar" },
+    { "id": "NFR3.43", "status": "OK", "target": "reliability-design.md: loadReportConfig divalidasi saat start, kunci di contoh env dan Compose" },
+    { "id": "NFR4.40", "status": "OK", "target": "scalability-design.md: ukuran respons dibatasi paging dan tiga nama step" },
+    { "id": "NFR4.41", "status": "OK", "target": "performance-design.md dan reliability-design.md: batas hari instan tengah malam zona, batas atas eksklusif" },
+    { "id": "NFR4.42", "status": "OK", "target": "reliability-design.md: migrasi hanya CREATE INDEX, cadangan pra-migrasi, dapat dibatalkan; performance-design.md: pemetaan indeks ke kueri" }
+  ]
+}

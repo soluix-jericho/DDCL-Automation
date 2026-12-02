@@ -1,0 +1,29 @@
+{
+  "stage": "infrastructure-design",
+  "unit": "u5-portal-reporting",
+  "upstream_ids": ["NFR1.40","NFR1.43","NFR1.44","NFR1.45","NFR1.42","NFR2.63","NFR2.62","NFR4.41","NFR4.42","NFR5.40","NFR2.60","NFR2.66","NFR2.61","NFR2.64","NFR2.65","NFR4.40","NFR3.40","NFR3.43","NFR3.41","NFR3.42","NFR3.44","NFR3.46"],
+  "coverage": [
+    { "id": "NFR1.40", "status": "OK", "target": "monitoring-design.md SLI latensi daftar; cicd-pipeline.md Test beban report.load.test.ts" },
+    { "id": "NFR1.42", "status": "OK", "target": "cicd-pipeline.md Test beban: perbandingan jumlah pembacaan database untuk halaman 1 dan 25 baris" },
+    { "id": "NFR1.43", "status": "N/A", "target": "debounce dan pembatalan permintaan di frontend; tidak butuh infrastruktur" },
+    { "id": "NFR1.44", "status": "OK", "target": "infrastructure-specification.md Compute model dan Infrastructure Services: satu instance, tanpa layanan skala baru" },
+    { "id": "NFR1.45", "status": "OK", "target": "monitoring-design.md Metrics: jumlah daftar lambat sebagai pemicu peninjauan" },
+    { "id": "NFR2.60", "status": "OK", "target": "infrastructure-specification.md Shared Infrastructure: SessionGate dan RoleRegistry U4; cicd-pipeline.md Stages 4: test deklarasi role viewer" },
+    { "id": "NFR2.61", "status": "N/A", "target": "hook dan skema Fastify di kode; tidak butuh infrastruktur" },
+    { "id": "NFR2.62", "status": "N/A", "target": "parameter terikat dan escape pola di kode; tidak butuh infrastruktur" },
+    { "id": "NFR2.63", "status": "N/A", "target": "serializer respons di kode; tidak butuh infrastruktur" },
+    { "id": "NFR2.64", "status": "OK", "target": "infrastructure-specification.md Header respons: no-store di kode rute, tanpa reverse proxy" },
+    { "id": "NFR2.65", "status": "N/A", "target": "render teks di frontend; tidak butuh infrastruktur" },
+    { "id": "NFR2.66", "status": "OK", "target": "monitoring-design.md Logs & Tracing: nilai pencarian tidak pernah masuk log; cicd-pipeline.md Stages 4: test log pada jalur timeout dan galat" },
+    { "id": "NFR3.40", "status": "N/A", "target": "transaksi baca saja di kode; tidak butuh resource baru" },
+    { "id": "NFR3.41", "status": "N/A", "target": "isolasi REPEATABLE READ di kode; tidak butuh resource baru" },
+    { "id": "NFR3.42", "status": "OK", "target": "infrastructure-specification.md Konfigurasi laporan dan Resource sizing: batas pernyataan dan transaksi dapat dikonfigurasi, 503 pada timeout dan kolam habis" },
+    { "id": "NFR3.43", "status": "OK", "target": "infrastructure-specification.md Konfigurasi laporan: REPORT_TIMEZONE di Compose dan .env.example, divalidasi saat start; cicd-pipeline.md Stages 4: test loadReportConfig" },
+    { "id": "NFR3.44", "status": "OK", "target": "monitoring-design.md Logs & Tracing: baris ddcl.list dan resep grep; rotasi log U4" },
+    { "id": "NFR3.46", "status": "OK", "target": "monitoring-design.md Metrics dan resep: daftar lambat di tingkat warn, kegagalan di tingkat error, skrip periksa harian" },
+    { "id": "NFR4.40", "status": "OK", "target": "infrastructure-specification.md Storage strategy: tanpa tabel atau kolom baru" },
+    { "id": "NFR4.41", "status": "OK", "target": "infrastructure-specification.md Zona waktu database: basis data zona IANA di gambar PostgreSQL; cicd-pipeline.md Stages 4: test batas hari" },
+    { "id": "NFR4.42", "status": "OK", "target": "infrastructure-specification.md Urutan start dan migrasi; cicd-pipeline.md Stages 3 test migrasi indeks dan Rollback" },
+    { "id": "NFR5.40", "status": "OK", "target": "cicd-pipeline.md Stages 3 sampai 5 dan Test beban: coverage 80% per app, regresi U1–U4, test wajib" }
+  ]
+}

@@ -17,6 +17,7 @@ const STEP_ROUTE = { 'GET /api/v1/steps': () => json(200, [listItem({ id: 'a', n
 async function openAs(role: Role) {
   mockFetch(role, STEP_ROUTE);
   render(<App />);
+  await userEvent.click(await screen.findByTestId('tab-library')); // U5: the app opens on the Dashboard
   await screen.findByTestId('step-item');
 }
 
@@ -35,7 +36,8 @@ describe('session handling (AC6.2.1, BR4.6, BR4.7)', () => {
       'GET /api/v1/steps': () => (expired ? json(401, { error: 'unauthorized' }) : json(200, [])),
     });
     render(<App />);
-    await screen.findByTestId('tab-library');
+    await userEvent.click(await screen.findByTestId('tab-library')); // U5: the app opens on the Dashboard
+    await screen.findByTestId('library-search');
     expired = true;
     await userEvent.setup().type(screen.getByTestId('library-search'), 'x');
     expect(await screen.findByTestId('login-form')).toBeInTheDocument();
@@ -114,7 +116,7 @@ describe('menus per role (BR4.9)', () => {
     await user.click(screen.getByTestId('logout'));
     await screen.findByTestId('login-form');
     expect(screen.queryByTestId('screen-compose')).not.toBeInTheDocument();
-    signedIn = true; // the next person signs in: back on the Library tab, not on Susun DDCL
+    signedIn = true; // the next person signs in: back on the Dashboard (the first menu), not on Susun DDCL
     mockFetch('admin', {
       ...STEP_ROUTE,
       'POST /api/v1/auth/login': () => json(200, { sessionToken: 't', user: me('viewer') }),
@@ -122,7 +124,7 @@ describe('menus per role (BR4.9)', () => {
     await user.type(screen.getByTestId('login-email'), 'v@example.test');
     await user.type(screen.getByTestId('login-password'), 'kata-sandi-panjang');
     await user.click(screen.getByTestId('login-submit'));
-    expect(await screen.findByTestId('screen-library')).toBeInTheDocument();
+    expect(await screen.findByTestId('screen-dashboard')).toBeInTheDocument();
     expect(screen.queryByTestId('screen-compose')).not.toBeInTheDocument();
   });
 });

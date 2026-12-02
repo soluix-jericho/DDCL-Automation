@@ -20,6 +20,8 @@ export function mockFetch(routes: Record<string, Handler>) {
   const all: Record<string, Handler> = {
     'GET /api/v1/steps': () => json(200, []),
     'GET /api/v1/bundles': () => json(200, []),
+    // U5: the Dashboard is the first screen of the app; it asks for the list unless a test says otherwise.
+    'GET /api/v1/ddcls': () => json(200, { items: [], total: 0, page: 1, pageSize: 25 }),
     // U4: the app asks who is signed in first; Library tests run as an admin unless they override this.
     'GET /api/v1/auth/me': () => json(200, ADMIN),
     ...routes,

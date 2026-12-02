@@ -20,6 +20,8 @@ function mockFetch(routes: Record<string, Handler>) {
   // U4: the app asks who is signed in first (admin, so every U1 screen is available).
   const all: Record<string, Handler> = {
     'GET /api/v1/bundles': () => json(200, []),
+    // U5: the Dashboard is the first screen; these tests choose their screen explicitly.
+    'GET /api/v1/ddcls': () => json(200, { items: [], total: 0, page: 1, pageSize: 25 }),
     'GET /api/v1/auth/me': () =>
       json(200, { id: 'u1', name: 'Admin Uji', email: 'admin@example.test', role: 'admin' }),
     ...routes,
@@ -47,8 +49,14 @@ const STEP = {
   missingRollback: true,
 };
 
+/** U5: the app opens on the Dashboard, so a test that works in the Library picks that menu first. */
+async function openLibrary() {
+  await userEvent.click(await screen.findByTestId('tab-library'));
+}
+
 /** U2: the Library form opens from "Buat Step Baru" instead of being always visible. */
 async function openNewStepForm() {
+  await openLibrary();
   await userEvent.click(await screen.findByTestId('step-new'));
 }
 
@@ -159,6 +167,7 @@ describe('Compose screen', () => {
         json(201, { id: 'c1', order: 1, stepId: 's1', parameterValues: { file: 'a:1' } }),
     });
     render(<App />);
+    await openLibrary();
     await screen.findByTestId('step-item');
     await userEvent.click(await screen.findByTestId('tab-compose'));
     await userEvent.type(screen.getByTestId('ddcl-title-input'), 'T');
@@ -216,6 +225,7 @@ describe('Export screen', () => {
       'GET /api/v1/ddcls/d1/export': exportHandler,
     });
     render(<App />);
+    await openLibrary();
     await screen.findByTestId('step-item');
     await userEvent.click(await screen.findByTestId('tab-compose'));
     await userEvent.type(screen.getByTestId('ddcl-title-input'), 'T');

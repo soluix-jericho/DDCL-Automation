@@ -45,6 +45,43 @@ Backend memulai dengan `backend/scripts/start-prod.sh`: cadangan basis data bila
   bila migrasi atau kode U3 bermasalah: ikuti "Pemulihan dari dump" dan pilih dump yang dibuat tepat sebelum migrasi U3.
   Perhatian: `BACKUP_KEEP` (bawaan 10) membuang dump lama; naikkan nilainya bila dump pra-U3 tidak boleh hilang.
 
+## Dashboard rekap DDCL
+
+Dashboard (menu pertama di panel kiri, halaman awal setelah masuk) menampilkan satu baris per keluarga versi lewat
+`GET /api/v1/ddcls`, 25 baris per halaman, dengan pencarian judul, filter status dan tanggal (dibuat atau dikirim), serta
+pengurutan lewat judul kolom. Endpoint ini hanya membaca (tanpa lock) dan terbuka untuk semua peran yang sudah masuk.
+
+- **Variabel `.env`** (semua punya nilai bawaan; nilai tidak sah menghentikan start backend dengan pesan yang menyebut kuncinya):
+  - `REPORT_TIMEZONE` (bawaan `Asia/Jakarta`): zona IANA yang menentukan awal dan akhir hari untuk filter tanggal. Server
+    menyimpan waktu dalam UTC, jadi tanpa zona tetap filter bisa bergeser sehari.
+  - `REPORT_STATEMENT_TIMEOUT_MS` (bawaan 5000): kueri daftar yang lebih lama dijawab 503 (`service_busy`, `Retry-After`).
+  - `REPORT_TX_TIMEOUT_MS` (bawaan 6000): harus lebih besar dari batas pernyataan.
+- **Log dan pemantauan.** Tiap permintaan daftar menulis satu baris `ddcl.list` (lama, jumlah baris, jumlah total, status HTTP,
+  apakah filter dipakai; tidak pernah teks pencarian). Level warn bila lebih dari 2.000 ms, error bila gagal. Contoh:
+
+  ```bash
+  docker compose logs backend | grep '"event":"ddcl.list"'                   # semua permintaan daftar
+  docker compose logs backend | grep '"event":"ddcl.list"' | grep '"level":"warn"'   # yang lambat
+  docker compose logs backend | grep '"event":"ddcl.list"' | grep '"level":"error"'  # yang gagal
+  docker compose logs backend | grep -E '"event":"(write_busy|lock_conflict)"'
+  ```
+
+  Ringkasan 24 jam terakhir (jumlah, lambat, gagal, `write_busy`, `lock_conflict`, baris error, dan p95 `durationMs`),
+  dijalankan dari akar repositori; kode keluar 1 bila ada daftar yang gagal atau `write_busy`:
+
+  ```bash
+  sh scripts/log-summary.sh
+  ```
+
+- **Migrasi U5** (`20261202000000_u5_portal_reporting`) hanya menambah dua indeks (`createdAt` dan `status` pada
+  `DdclDocument`); tidak mengubah kolom, tabel, atau data. Cadangan pra-migrasi dibuat otomatis **sebelum** migrasi ini
+  diterapkan (bukan sesudahnya).
+- **Rollback.** Kode: `git revert` komit Unit ini. Indeks: `DROP INDEX "DdclDocument_createdAt_idx"; DROP INDEX "DdclDocument_status_idx";`
+  tidak cukup bila kode lama dijalankan lagi lalu migrasi diterapkan ulang: baris migrasi U5 tetap di `_prisma_migrations`,
+  sehingga `migrate deploy` menganggapnya sudah diterapkan dan indeks tidak dibuat lagi. Hapus juga barisnya
+  (`DELETE FROM "_prisma_migrations" WHERE migration_name = '20261202000000_u5_portal_reporting';`) atau tambahkan migrasi
+  baru yang membuat ulang kedua indeks. Pemulihan penuh dari dump: ikuti "Pemulihan dari dump" di bawah.
+
 ## Akun dan masuk pertama kali
 
 Semua endpoint `/api/v1/*` (kecuali `POST /auth/login`) butuh sesi login. Ada tiga role: `viewer` (hanya baca dan ekspor),
@@ -146,6 +183,13 @@ Test beban penyusunan DDCL (U3: 2.000 DDCL, 20 pengguna serentak dalam gelombang
 
 ```bash
 docker compose run --rm backend npx vitest run -c vitest.load.config.ts tests/load/ddcl.load.test.ts
+```
+
+Test beban Dashboard (U5: 2.000 DDCL dalam 1.500 keluarga versi, 20 pengguna serentak, p95 di bawah 1 detik) dijalankan sendiri;
+ia hanya menghapus baris yang dibuatnya (id berawalan `rl`), tidak mengosongkan basis data uji:
+
+```bash
+docker compose run --rm backend npx vitest run -c vitest.load.config.ts tests/load/report.load.test.ts
 ```
 
 Di CI berjalan mingguan lewat `.github/workflows/load-test.yml` dengan snapshot 5 KB. Jalan penuh lokal memakai

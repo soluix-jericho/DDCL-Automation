@@ -1,0 +1,20 @@
+{
+  "stage": "nfr-requirements",
+  "unit": "u5-portal-reporting",
+  "upstream_ids": [
+    "NFR1",
+    "NFR2",
+    "NFR3",
+    "NFR4",
+    "NFR5",
+    "NFR6"
+  ],
+  "coverage": [
+    { "id": "NFR1", "status": "OK", "target": "NFR1.40, NFR1.41, NFR1.42, NFR1.43, NFR1.44, NFR1.45" },
+    { "id": "NFR2", "status": "OK", "target": "NFR2.60, NFR2.61, NFR2.62, NFR2.63, NFR2.64, NFR2.65, NFR2.66" },
+    { "id": "NFR3", "status": "OK", "target": "NFR3.40, NFR3.41, NFR3.42, NFR3.43, NFR3.44, NFR3.45, NFR3.46, NFR3.47" },
+    { "id": "NFR4", "status": "OK", "target": "NFR4.40, NFR4.41, NFR4.42" },
+    { "id": "NFR5", "status": "OK", "target": "NFR5.40" },
+    { "id": "NFR6", "status": "N/A", "target": "ekspor Excel dibangun di U1 dan U6; U5 hanya membaca daftar DDCL" }
+  ]
+}

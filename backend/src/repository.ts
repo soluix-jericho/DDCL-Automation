@@ -11,6 +11,8 @@ import { createPasswordService, PasswordService } from './passwordService';
 import { createBundleRepository } from './bundleRepository';
 import { createStepRepository, RepoContext } from './stepRepository';
 import { StepSnapshot } from './stepSnapshot';
+import { createReportRepository } from './reportRepository';
+import type { ReportConfig } from './config';
 
 export interface StepRecord {
   id: string;
@@ -117,6 +119,8 @@ export interface RepositoryDeps {
   passwords?: PasswordService;
   /** Edit-lock timing (BR3.9); the server passes the configured values, tests may shorten them. */
   lock?: LockConfig;
+  /** Dashboard list zone and query limits (U5); defaults match loadReportConfig(). */
+  report?: ReportConfig;
 }
 
 export function createRepository(prisma: PrismaClient, deps: RepositoryDeps = {}) {
@@ -139,6 +143,9 @@ export function createRepository(prisma: PrismaClient, deps: RepositoryDeps = {}
     ...createAuditRepository(prisma),
     ...createSessionRepository(prisma),
     ...createDdclRepository(prisma, { lock: deps.lock ?? { ttlMinutes: 15, renewMinutes: 5 }, events: () => eventSink }),
+    ...createReportRepository(prisma, {
+      report: deps.report ?? { timezone: 'Asia/Jakarta', statementTimeoutMs: 5000, txTimeoutMs: 6000 },
+    }),
     passwords,
 
     /** DdclEventLog goes to whatever logger the app attaches (NFR3.40). */

@@ -23,6 +23,7 @@ export const ROUTE_ROLES: Record<string, Role> = {
   'PATCH /steps/:id': 'editor',
   'POST /bundles': 'editor',
   'PATCH /bundles/:id': 'editor',
+  'GET /ddcls': 'viewer',
   'GET /ddcls/:id': 'viewer',
   'POST /ddcls': 'editor',
   'PATCH /ddcls/:id': 'editor',

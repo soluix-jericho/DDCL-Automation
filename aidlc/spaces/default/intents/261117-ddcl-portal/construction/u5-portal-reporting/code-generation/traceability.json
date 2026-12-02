@@ -1,0 +1,314 @@
+{
+  "stage": "code-generation",
+  "unit": "u5-portal-reporting",
+  "upstream_ids": [
+    "AC5.1.1",
+    "AC5.1.2",
+    "AC5.2.1",
+    "AC5.2.2",
+    "BR5.1",
+    "BR5.2",
+    "BR5.3",
+    "BR5.4",
+    "BR5.5",
+    "BR5.6",
+    "BR5.7",
+    "BR5.8",
+    "BR5.9",
+    "BR5.10",
+    "BR5.11",
+    "BR5.12",
+    "BR5.13",
+    "BR5.14",
+    "BR5.15",
+    "BR5.16",
+    "NFR1.40",
+    "NFR1.41",
+    "NFR1.42",
+    "NFR1.43",
+    "NFR1.44",
+    "NFR1.45",
+    "NFR2.60",
+    "NFR2.61",
+    "NFR2.62",
+    "NFR2.63",
+    "NFR2.64",
+    "NFR2.65",
+    "NFR2.66",
+    "NFR3.40",
+    "NFR3.41",
+    "NFR3.42",
+    "NFR3.43",
+    "NFR3.44",
+    "NFR3.45",
+    "NFR3.46",
+    "NFR3.47",
+    "NFR4.40",
+    "NFR4.41",
+    "NFR4.42",
+    "NFR5.40",
+    "BR3.14",
+    "BR3.15",
+    "BR4.9",
+    "BR4.16",
+    "BR4.13",
+    "BR4.17"
+  ],
+  "coverage": [
+    {
+      "id": "AC5.1.1",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "AC5.1.2",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "AC5.2.1",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "AC5.2.2",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "BR5.1",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "BR5.2",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "BR5.3",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "BR5.4",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "BR5.5",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "BR5.6",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "BR5.7",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "BR5.8",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "BR5.9",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "BR5.10",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "BR5.11",
+      "status": "OK",
+      "target": "backend/src/roles.ts"
+    },
+    {
+      "id": "BR5.12",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "BR5.13",
+      "status": "OK",
+      "target": "frontend/src/App.tsx"
+    },
+    {
+      "id": "BR5.14",
+      "status": "OK",
+      "target": "frontend/src/App.tsx"
+    },
+    {
+      "id": "BR5.15",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "BR5.16",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR1.40",
+      "status": "OK",
+      "target": "backend/tests/load/report.load.test.ts"
+    },
+    {
+      "id": "NFR1.41",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "NFR1.42",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR1.43",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "NFR1.44",
+      "status": "OK",
+      "target": "backend/tests/load/report.load.test.ts"
+    },
+    {
+      "id": "NFR1.45",
+      "status": "OK",
+      "target": "backend/prisma/migrations/20261202000000_u5_portal_reporting/migration.sql"
+    },
+    {
+      "id": "NFR2.60",
+      "status": "OK",
+      "target": "backend/src/roles.ts"
+    },
+    {
+      "id": "NFR2.61",
+      "status": "OK",
+      "target": "backend/src/reportRoutes.ts"
+    },
+    {
+      "id": "NFR2.62",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR2.63",
+      "status": "OK",
+      "target": "backend/src/reportRoutes.ts"
+    },
+    {
+      "id": "NFR2.64",
+      "status": "OK",
+      "target": "backend/src/reportRoutes.ts"
+    },
+    {
+      "id": "NFR2.65",
+      "status": "OK",
+      "target": "frontend/src/screens/DashboardScreen.tsx"
+    },
+    {
+      "id": "NFR2.66",
+      "status": "OK",
+      "target": "backend/src/app.ts"
+    },
+    {
+      "id": "NFR3.40",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR3.41",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR3.42",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR3.43",
+      "status": "OK",
+      "target": "backend/src/config.ts"
+    },
+    {
+      "id": "NFR3.44",
+      "status": "OK",
+      "target": "backend/src/reportEventLog.ts"
+    },
+    {
+      "id": "NFR3.45",
+      "status": "OK",
+      "target": "backend/src/app.ts"
+    },
+    {
+      "id": "NFR3.46",
+      "status": "OK",
+      "target": "backend/src/reportEventLog.ts"
+    },
+    {
+      "id": "NFR3.47",
+      "status": "OK",
+      "target": "backend/src/reportEventLog.ts"
+    },
+    {
+      "id": "NFR4.40",
+      "status": "OK",
+      "target": "backend/src/reportRules.ts"
+    },
+    {
+      "id": "NFR4.41",
+      "status": "OK",
+      "target": "backend/src/reportRepository.ts"
+    },
+    {
+      "id": "NFR4.42",
+      "status": "OK",
+      "target": "backend/prisma/migrations/20261202000000_u5_portal_reporting/migration.sql"
+    },
+    {
+      "id": "NFR5.40",
+      "status": "OK",
+      "target": "backend/tests/u5/reportRepository.test.ts"
+    },
+    {
+      "id": "BR3.14",
+      "status": "N/A",
+      "target": "aturan U3 (judul revisi) yang hanya dirujuk, bukan aturan Unit ini"
+    },
+    {
+      "id": "BR3.15",
+      "status": "N/A",
+      "target": "aturan U3 yang hanya dirujuk, bukan aturan Unit ini"
+    },
+    {
+      "id": "BR4.9",
+      "status": "N/A",
+      "target": "aturan U4 (role minimal rute) yang diterapkan lewat backend/src/roles.ts oleh BR5.11"
+    },
+    {
+      "id": "BR4.16",
+      "status": "N/A",
+      "target": "aturan U4 yang hanya dirujuk, bukan aturan Unit ini"
+    },
+    {
+      "id": "BR4.13",
+      "status": "N/A",
+      "target": "aturan U4 yang hanya dirujuk, bukan aturan Unit ini"
+    },
+    {
+      "id": "BR4.17",
+      "status": "N/A",
+      "target": "aturan U4 yang hanya dirujuk, bukan aturan Unit ini"
+    }
+  ]
+}

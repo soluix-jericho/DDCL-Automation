@@ -56,6 +56,7 @@ export function testConfig(over: Partial<AppConfig> = {}): AppConfig {
     trustProxy: false,
     admin: null,
     lock: { ttlMinutes: 15, renewMinutes: 5 },
+    report: { timezone: 'Asia/Jakarta', statementTimeoutMs: 5000, txTimeoutMs: 6000 },
     ...over,
   };
 }

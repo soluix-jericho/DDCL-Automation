@@ -410,6 +410,62 @@ export async function getDdcl(id: string): Promise<Ddcl> {
   return (await request(ddclPath(id))).json();
 }
 
+/** U5: one row of the Dashboard list, a version family shown through its newest version (BR5.1). */
+export interface DdclFamilyRow {
+  familyId: string;
+  id: string;
+  title: string;
+  status: DdclStatus;
+  versionNumber: number;
+  createdByName: string;
+  createdAt: string;
+  sentAt: string | null;
+  stepCount: number;
+  stepNames: string[];
+  versions: VersionRef[];
+}
+
+export interface DdclListPage {
+  items: DdclFamilyRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Status values the list filter accepts (the code names of the four statuses). */
+export type DdclStatusFilter = 'Draft' | 'SudahDikirim' | 'Tereksekusi' | 'DiRollback';
+
+export interface DdclListParams {
+  search?: string;
+  status?: DdclStatusFilter | '';
+  dateField?: 'created' | 'sent';
+  dateFrom?: string;
+  dateTo?: string;
+  sortBy?: 'createdAt' | 'title' | 'sentAt' | 'status';
+  order?: 'asc' | 'desc';
+  page?: number;
+}
+
+/** U5 Contract 5: read only. `signal` lets the screen drop a request that a newer one has replaced (NFR1.43). */
+export async function listDdcls(
+  params: DdclListParams = {},
+  signal?: AbortSignal,
+): Promise<DdclListPage> {
+  const usp = new URLSearchParams();
+  const search = params.search?.trim();
+  if (search) usp.set('search', search);
+  if (params.status) usp.set('status', params.status);
+  // The date field only matters together with a date.
+  if (params.dateFrom || params.dateTo) usp.set('dateField', params.dateField ?? 'created');
+  if (params.dateFrom) usp.set('dateFrom', params.dateFrom);
+  if (params.dateTo) usp.set('dateTo', params.dateTo);
+  if (params.sortBy) usp.set('sortBy', params.sortBy);
+  if (params.order) usp.set('order', params.order);
+  if (params.page && params.page > 1) usp.set('page', String(params.page));
+  const qs = usp.toString();
+  return (await request(`/api/v1/ddcls${qs ? `?${qs}` : ''}`, { signal })).json();
+}
+
 export async function patchHeader(
   id: string,
   input: { title?: string; releaseHeader?: ReleaseHeaderInput },

@@ -220,6 +220,8 @@ model DdclDocument {
 
   @@unique([familyId, versionNumber])
   @@index([parentDdclId])
+  @@index([createdAt])
+  @@index([status])
 }
 
 model ReleaseHeader {

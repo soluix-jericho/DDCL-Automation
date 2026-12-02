@@ -661,33 +661,95 @@ paths:
 
 ## Contract 5 — Portal Reporting API (u5-portal-reporting)
 
+Diperbarui oleh Code Generation u5-portal-reporting (sumber: `rules.md` BR5.1–BR5.16, `entities.md`, `functional-spec.md`). Rute `GET /api/v1/ddcls` hanya membaca (tanpa lock, tanpa tulis), role minimal viewer (`ROUTE_ROLES['GET /ddcls']`), header `Cache-Control: no-store`. Respons berupa objek `{ items, total, page, pageSize }` (bukan larik polos; belum ada consumer bentuk lama), satu baris per keluarga versi yang diwakili versi terbaru, 25 baris per halaman. Parameter tak dikenal diabaikan; parameter berulang memakai nilai pertama; URL mentah lebih dari 2.048 karakter ditolak 400. Galat: 400 `validation_error` (semua field bermasalah sekaligus di `fields`, tanpa mengulang nilai), 401 tanpa sesi, 403 role kurang, 503 `service_busy` dengan `Retry-After` (kueri melewati `REPORT_STATEMENT_TIMEOUT_MS`, kolam habis, atau database tak terjangkau), 500 generik.
+
 ```yaml
 openapi: "3.0.3"
 info:
   title: DDCL Portal — Reporting API
-  version: "1.0.0"
+  version: "1.1.0"
 paths:
   /api/v1/ddcls:
     get:
-      summary: Rekap/listing semua DDCL dengan filter dan pencarian (FR8, FR8.1)
-      description: Membaca data dari DdclDocument (u3), tidak memodifikasinya.
+      summary: Rekap/listing DDCL per keluarga versi dengan pencarian, filter, urutan, dan paging (FR8, FR8.1)
+      description: Membaca data dari DdclDocument (u3), tidak memodifikasinya. Filter berlaku pada versi terbaru tiap keluarga.
       parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 200 }
+          description: Potongan judul versi terbaru, tanpa membedakan huruf; spasi ujung dibuang; %, _ dan \ diperlakukan sebagai karakter biasa
         - name: status
           in: query
-          schema: { type: string }
+          schema: { type: string, enum: [Draft, SudahDikirim, Tereksekusi, DiRollback] }
+        - name: dateField
+          in: query
+          schema: { type: string, enum: [created, sent], default: created }
+          description: Tanggal yang dipakai dateFrom/dateTo (createdAt atau sentAt versi terbaru)
         - name: dateFrom
           in: query
           schema: { type: string, format: date }
+          description: Batas awal inklusif; hari dihitung pada REPORT_TIMEZONE (bawaan Asia/Jakarta)
         - name: dateTo
           in: query
           schema: { type: string, format: date }
-        - name: search
+          description: Batas akhir inklusif; tidak boleh sebelum dateFrom
+        - name: sortBy
           in: query
-          schema: { type: string }
-          description: Pencarian berdasarkan judul
+          schema: { type: string, enum: [createdAt, title, sentAt, status], default: createdAt }
+        - name: order
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+          description: Bawaan desc untuk createdAt dan sentAt, asc untuk title dan status; sentAt kosong selalu di akhir; status menurut urutan siklus
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
       responses:
         "200":
-          description: Daftar DDCL dengan judul, pembuat, tanggal dibuat/dikirim, status
+          description: Satu halaman rekap; halaman melampaui akhir menjawab items kosong dengan total yang benar
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [familyId, id, title, status, versionNumber, createdByName, createdAt, sentAt, stepCount, stepNames, versions]
+                      properties:
+                        familyId: { type: string }
+                        id: { type: string, description: id versi terbaru, yang dibuka saat baris diklik }
+                        title: { type: string }
+                        status: { type: string, enum: [Draft, Sudah Dikirim, Tereksekusi, Di-rollback] }
+                        versionNumber: { type: integer }
+                        createdByName: { type: string, description: Nama pembuat; "Tidak diketahui" bila kosong }
+                        createdAt: { type: string, format: date-time }
+                        sentAt: { type: string, format: date-time, nullable: true }
+                        stepCount: { type: integer }
+                        stepNames: { type: array, maxItems: 3, items: { type: string } }
+                        versions:
+                          type: array
+                          description: Semua versi keluarga, naik menurut versionNumber
+                          items:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              versionNumber: { type: integer }
+                              title: { type: string }
+                              status: { type: string }
+                  total: { type: integer, description: Jumlah keluarga yang cocok, sebelum paging }
+                  page: { type: integer }
+                  pageSize: { type: integer, enum: [25] }
+        "400":
+          description: validation_error; semua parameter bermasalah disebut di `fields`
+        "401":
+          description: Tanpa sesi yang sah
+        "403":
+          description: Role kurang (rute tak terdaftar bernilai admin)
+        "503":
+          description: service_busy dengan Retry-After
 ```
 
 ## Contract Ownership Rules

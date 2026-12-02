@@ -32,6 +32,7 @@ import { registerSessionGate } from './sessionGate';
 import { registerUserRoutes } from './userRoutes';
 import { registerDdclRoutes } from './ddclRoutes';
 import { logDdclEvent } from './ddclEventLog';
+import { registerReportRoutes } from './reportRoutes';
 import { createWriteLimiter, WriteLimiter } from './writeLimiter';
 
 export { SESSION_COOKIE } from './sessionToken';
@@ -55,7 +56,26 @@ export interface BuildAppOptions {
 /** NFR3.25: second line of defence; the code never logs these fields in the first place. */
 const SENSITIVE = ['password', 'currentPassword', 'newPassword', 'passwordHash', 'tokenHash', 'token', 'sessionToken', 'authorization', 'cookie'];
 
+/** NFR3.45: a request is logged by path only; the query string can carry a search text. */
+function pathOnly(url: string): string {
+  const i = url.indexOf('?');
+  return i < 0 ? url : url.slice(0, i);
+}
+
 export const defaultLogger = {
+  serializers: {
+    req: (request: FastifyRequest) =>
+      // An object that is not a request (someone logging { req: {...} } by hand) is passed on as it is.
+      typeof request?.url !== 'string'
+        ? request
+        : {
+            method: request.method,
+            url: pathOnly(request.url),
+            hostname: request.hostname,
+            remoteAddress: request.ip,
+            remotePort: request.socket?.remotePort,
+          },
+  },
   redact: {
     paths: [
       ...SENSITIVE,
@@ -77,7 +97,10 @@ function logBoundaryError(
   operation: string,
   message: string,
 ): void {
-  request.log.error({ err, operation, path: request.url, method: request.method }, message);
+  const path = pathOnly(request.url);
+  // NFR3.45: an error raised while listing may echo the search text, so only its class is logged.
+  const safeErr = request.method === 'GET' && path === '/api/v1/ddcls' ? { type: err instanceof Error ? err.name : typeof err } : err;
+  request.log.error({ err: safeErr, operation, path, method: request.method }, message);
 }
 
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
@@ -143,20 +166,23 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       return reply.code(404).send({ error: 'not_found', message: err.message });
     }
     if (err instanceof ConflictError) {
-      request.log.info({ conflictOn: err.conflictOn, path: request.url }, 'Library name conflict');
+      request.log.info({ conflictOn: err.conflictOn, path: pathOnly(request.url) }, 'Library name conflict');
       return reply
         .code(409)
         .send({ error: 'conflict', message: err.message, existing: err.existing, conflictOn: err.conflictOn });
     }
     if (err instanceof RetryExhausted) {
-      request.log.warn({ path: request.url, method: request.method }, err.message);
+      request.log.warn({ path: pathOnly(request.url), method: request.method }, err.message);
       return reply.code(409).send({
         error: 'retry',
         message: 'Penyimpanan bentrok dengan perubahan lain. Coba simpan lagi.',
       });
     }
     if (err instanceof ServiceBusyError) {
-      request.log.warn({ event: 'write_busy', reason: err.reason, path: request.url }, 'Request rejected: service busy');
+      // The list failures are already logged as an error `ddcl.list` line (NFR3.46); write_busy is for writes.
+      if (err.reason !== 'report-timeout' && err.reason !== 'db-unreachable') {
+        request.log.warn({ event: 'write_busy', reason: err.reason, path: pathOnly(request.url) }, 'Request rejected: service busy');
+      }
       return reply
         .code(503)
         .header('Retry-After', String(err.retryAfterSeconds))
@@ -168,7 +194,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         return reply.code(404).send({ error: 'not_found', message: 'Data yang dirujuk sudah tidak ada.' });
       }
       if (err.code === 'P2024') {
-        request.log.warn({ reason: 'pool', path: request.url }, 'Library request rejected: pool exhausted');
+        request.log.warn({ reason: 'pool', path: pathOnly(request.url) }, 'Library request rejected: pool exhausted');
         return reply
           .code(503)
           .header('Retry-After', '2')
@@ -217,6 +243,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       registerLibraryRoutes(api, { repo, limiter: opts.writeLimiter ?? createWriteLimiter() });
 
       registerDdclRoutes(api, { repo, limiter: opts.ddclLimiter ?? createWriteLimiter() });
+      registerReportRoutes(api, { repo });
 
       api.get<{ Params: { id: string } }>('/ddcls/:id/export', async (request, reply) => {
         const ddcl = await repo.getDdclForExport(request.params.id);

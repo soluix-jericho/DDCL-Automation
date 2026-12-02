@@ -32,7 +32,7 @@ export class ConflictError extends Error {
 /** Overload protection: the write limiter is full or the connection pool is exhausted (503). */
 export class ServiceBusyError extends Error {
   constructor(
-    public readonly reason: 'write-limit' | 'pool' | 'hash' | 'lock-wait' | 'tx-timeout',
+    public readonly reason: 'write-limit' | 'pool' | 'hash' | 'lock-wait' | 'tx-timeout' | 'report-timeout' | 'db-unreachable',
     public readonly retryAfterSeconds = 2,
   ) {
     super(`Service busy: ${reason}`);

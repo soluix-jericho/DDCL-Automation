@@ -38,6 +38,11 @@ services:
       # Edit lock of a DDCL (U3): lifetime without activity, and how often an open screen renews it (must be < half).
       LOCK_TTL_MINUTES: ${LOCK_TTL_MINUTES:-15}
       LOCK_RENEW_MINUTES: ${LOCK_RENEW_MINUTES:-5}
+      # Dashboard list (U5): zone that decides where a calendar day starts for the date filter, and the query limits in ms
+      # (the transaction limit must be larger than the statement limit).
+      REPORT_TIMEZONE: ${REPORT_TIMEZONE:-Asia/Jakarta}
+      REPORT_STATEMENT_TIMEOUT_MS: ${REPORT_STATEMENT_TIMEOUT_MS:-5000}
+      REPORT_TX_TIMEOUT_MS: ${REPORT_TX_TIMEOUT_MS:-6000}
       # scrypt runs in the libuv pool: 8 threads keep two hashes plus database work from queueing behind each other.
       UV_THREADPOOL_SIZE: 8
       DDCL_TEMPLATE_PATH: ${DDCL_TEMPLATE_PATH:-/app/template/DDCL BCAS PROD 202611 - TEMPLATE.xlsx}

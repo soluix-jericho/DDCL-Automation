@@ -30,6 +30,7 @@ describe('sanity: test runner and config', () => {
       trustProxy: true,
       admin: { email: 'A@B.test', password: 'secret-password', name: 'Ada' },
       lock: { ttlMinutes: 15, renewMinutes: 5 },
+      report: { timezone: 'Asia/Jakarta', statementTimeoutMs: 5000, txTimeoutMs: 6000 }, // U5 defaults
     });
   });
 
